@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createBrowserSupabase } from '@/lib/supabase/browser';
 import { compressImage } from '@/lib/image/compress';
 import { Button } from './Button';
@@ -11,6 +11,11 @@ interface Props {
   multiple?: boolean;
   onUploaded: (urls: string[]) => void;
   label?: string;
+  /**
+   * Báo đang tải (true) / đã xong (false). "Xong" là sau khi `onUploaded` đã chạy,
+   * và cũng được báo khi ô bị gỡ giữa chừng. Form dùng để khóa nút Lưu trong lúc tải.
+   */
+  onBusyChange?: (busy: boolean) => void;
 }
 
 interface Item {
@@ -22,10 +27,22 @@ interface Item {
 
 const BUCKET = 'media';
 
-export function ImageUploader({ folder, multiple = false, onUploaded, label }: Props) {
+export function ImageUploader({ folder, multiple = false, onUploaded, label, onBusyChange }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const counter = useRef(0);
   const [items, setItems] = useState<Item[]>([]);
+  const [busy, setBusy] = useState(false);
+  const onBusyChangeRef = useRef(onBusyChange);
+
+  useEffect(() => {
+    onBusyChangeRef.current = onBusyChange;
+  });
+  // Bận: báo true; hết bận hoặc bị gỡ khi đang bận: cleanup báo false.
+  useEffect(() => {
+    if (!busy) return;
+    onBusyChangeRef.current?.(true);
+    return () => onBusyChangeRef.current?.(false);
+  }, [busy]);
 
   const patch = (key: number, next: Partial<Item>) =>
     setItems((cur) => cur.map((i) => (i.key === key ? { ...i, ...next } : i)));
@@ -54,11 +71,17 @@ export function ImageUploader({ folder, multiple = false, onUploaded, label }: P
     const list = Array.from(files);
     const added = list.map((f) => ({ key: ++counter.current, name: f.name, status: 'uploading' as const }));
     setItems(added);
-    const urls = (await Promise.all(list.map((f, i) => uploadOne(f, added[i].key)))).filter(
-      (u): u is string => u !== null,
-    );
-    if (urls.length) onUploaded(urls);
-    if (inputRef.current) inputRef.current.value = '';
+    setBusy(true);
+    try {
+      const urls = (await Promise.all(list.map((f, i) => uploadOne(f, added[i].key)))).filter(
+        (u): u is string => u !== null,
+      );
+      if (urls.length) onUploaded(urls);
+    } finally {
+      // Cùng lượt với cập nhật của onUploaded: form đã có ảnh mới trước khi hết bận.
+      setBusy(false);
+      if (inputRef.current) inputRef.current.value = '';
+    }
   }
 
   return (
@@ -75,7 +98,7 @@ export function ImageUploader({ folder, multiple = false, onUploaded, label }: P
       />
       <Button
         variant="secondary"
-        disabled={items.some((i) => i.status === 'uploading')}
+        disabled={busy}
         onClick={() => inputRef.current?.click()}
       >
         {label ?? (multiple ? 'Tải ảnh lên' : 'Chọn ảnh')}

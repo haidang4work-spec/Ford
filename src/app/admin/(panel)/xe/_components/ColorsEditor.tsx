@@ -13,10 +13,12 @@ interface Props {
   colors: ColorForm[];
   /** Nhận hàm cập nhật (ảnh màu tải xong sau vài giây, danh sách lúc đó có thể đã đổi). */
   onChange: (update: (current: ColorForm[]) => ColorForm[]) => void;
+  /** Ô ảnh màu `key` đang tải ảnh lên (để form khóa nút Lưu). */
+  onUploadBusy: (key: string, busy: boolean) => void;
 }
 
 /** Màu xe: tên, mã màu, ảnh riêng; kéo để sắp thứ tự. */
-export function ColorsEditor({ colors, onChange }: Props) {
+export function ColorsEditor({ colors, onChange, onUploadBusy }: Props) {
   const update = (tempId: string, patch: Partial<ColorForm>) =>
     onChange((cur) => cur.map((c) => (c.tempId === tempId ? { ...c, ...patch } : c)));
 
@@ -65,7 +67,12 @@ export function ColorsEditor({ colors, onChange }: Props) {
                     />
                   </div>
                 </div>
-                <ImageField label="Ảnh màu" url={c.imageUrl} onChange={(imageUrl) => update(c.tempId, { imageUrl })} />
+                <ImageField
+                  label="Ảnh màu"
+                  url={c.imageUrl}
+                  onChange={(imageUrl) => update(c.tempId, { imageUrl })}
+                  onBusyChange={(busy) => onUploadBusy(`color:${c.tempId}`, busy)}
+                />
                 <div>
                   <Button variant="danger" aria-label={`Xóa màu ${title}`} onClick={() => onChange((cur) => cur.filter((x) => x.tempId !== c.tempId))}>
                     Xóa màu

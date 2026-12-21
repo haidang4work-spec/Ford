@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Input, TextArea } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { setBusyKey } from '@/lib/busy-keys';
 import { callAction } from '@/lib/call-action';
 import type { ModelEditData, ModelFormOptions } from '@/lib/data/admin';
 import { dropMissingColorRefs } from '@/lib/model-form';
@@ -98,6 +99,10 @@ function ModelFormBody({ data, options, notice, onNotice, sections }: BodyProps)
   const [deleting, startDelete] = useTransition();
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const locked = saving || saved || deleting;
+  // Ô tải ảnh đang bận (ảnh đại diện, ảnh màu, thư viện). Lưu lúc này sẽ mất ảnh đang tải: khóa nút Lưu.
+  const [uploads, setUploads] = useState<ReadonlySet<string>>(() => new Set());
+  const uploading = uploads.size > 0;
+  const trackUpload = (key: string, busy: boolean) => setUploads((cur) => setBusyKey(cur, key, busy));
 
   const reviewIds = useMemo(() => new Set(review.variantIds), [review.variantIds]);
   const needsReview = review.model || review.variantIds.length > 0;
@@ -129,7 +134,7 @@ function ModelFormBody({ data, options, notice, onNotice, sections }: BodyProps)
   }
 
   function save() {
-    if (locked) return;
+    if (locked || uploading) return;
     startSave(async () => {
       const res = await callAction(() => saveModel(form));
       if (!res.ok) {
@@ -238,7 +243,12 @@ function ModelFormBody({ data, options, notice, onNotice, sections }: BodyProps)
             value={form.description ?? ''}
             onChange={(e) => set('description', e.target.value === '' ? null : e.target.value)}
           />
-          <ImageField label="Ảnh đại diện" url={form.heroImageUrl} onChange={(url) => set('heroImageUrl', url)} />
+          <ImageField
+            label="Ảnh đại diện"
+            url={form.heroImageUrl}
+            onChange={(url) => set('heroImageUrl', url)}
+            onBusyChange={(busy) => trackUpload('hero', busy)}
+          />
           <label className="flex min-h-11 items-center gap-2 text-base text-gray-900">
             <input type="checkbox" className="size-5" checked={form.published} onChange={(e) => set('published', e.target.checked)} />
             Hiển thị trên trang web
@@ -250,11 +260,16 @@ function ModelFormBody({ data, options, notice, onNotice, sections }: BodyProps)
         </Section>
 
         <Section title="Màu" state={sections}>
-          <ColorsEditor colors={form.colors} onChange={setColors} />
+          <ColorsEditor colors={form.colors} onChange={setColors} onUploadBusy={trackUpload} />
         </Section>
 
         <Section title="Ảnh" state={sections}>
-          <ImagesEditor images={form.images} colors={form.colors} onChange={list('images')} />
+          <ImagesEditor
+            images={form.images}
+            colors={form.colors}
+            onChange={list('images')}
+            onUploadBusy={(busy) => trackUpload('gallery', busy)}
+          />
         </Section>
 
         <Section title="Điểm nổi bật" state={sections}>
@@ -312,9 +327,16 @@ function ModelFormBody({ data, options, notice, onNotice, sections }: BodyProps)
             {notice}
           </p>
         )}
-        <Button onClick={save} disabled={locked}>
-          {saving ? 'Đang lưu…' : 'Lưu'}
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button className="flex-1" onClick={save} disabled={locked || uploading}>
+            {saving ? 'Đang lưu…' : 'Lưu'}
+          </Button>
+          {uploading && (
+            <span role="status" className="text-sm text-gray-600">
+              Đang tải ảnh…
+            </span>
+          )}
+        </div>
       </div>
 
       {form.id && (

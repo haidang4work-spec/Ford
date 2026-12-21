@@ -8,8 +8,16 @@ import type { ColorForm, ImageForm } from '@/lib/model-schema';
 
 const FOLDER = 'models';
 
+interface ImageFieldProps {
+  label: string;
+  url: string | null;
+  onChange: (url: string | null) => void;
+  /** Đang tải ảnh lên (để form khóa nút Lưu). */
+  onBusyChange: (busy: boolean) => void;
+}
+
 /** Một ảnh (ảnh đại diện, ảnh màu): xem trước, tải ảnh khác, xóa. */
-export function ImageField({ label, url, onChange }: { label: string; url: string | null; onChange: (url: string | null) => void }) {
+export function ImageField({ label, url, onChange, onBusyChange }: ImageFieldProps) {
   return (
     <div className="flex flex-col gap-2">
       <span className="text-sm font-medium text-gray-800">{label}</span>
@@ -18,7 +26,12 @@ export function ImageField({ label, url, onChange }: { label: string; url: strin
         <img src={url} alt={label} className="max-h-32 w-auto max-w-full self-start rounded-lg border border-gray-200 object-contain" />
       )}
       <div className="flex flex-wrap gap-2">
-        <ImageUploader folder={FOLDER} label={url ? `Đổi ${label.toLowerCase()}` : `Chọn ${label.toLowerCase()}`} onUploaded={(urls) => onChange(urls[0] ?? null)} />
+        <ImageUploader
+          folder={FOLDER}
+          label={url ? `Đổi ${label.toLowerCase()}` : `Chọn ${label.toLowerCase()}`}
+          onUploaded={(urls) => onChange(urls[0] ?? null)}
+          onBusyChange={onBusyChange}
+        />
         {url && (
           <Button variant="ghost" onClick={() => onChange(null)}>
             Xóa {label.toLowerCase()}
@@ -34,12 +47,14 @@ interface Props {
   colors: ColorForm[];
   /** Nhận hàm cập nhật (ảnh tải xong sau vài giây, danh sách lúc đó có thể đã đổi). */
   onChange: (update: (current: ImageForm[]) => ImageForm[]) => void;
+  /** Đang tải ảnh lên (để form khóa nút Lưu). */
+  onUploadBusy: (busy: boolean) => void;
 }
 
 const keyOf = (img: ImageForm) => img.id ?? img.url;
 
 /** Thư viện ảnh: tải nhiều ảnh một lần, kéo để sắp thứ tự, gắn ảnh với một màu (không bắt buộc). */
-export function ImagesEditor({ images, colors, onChange }: Props) {
+export function ImagesEditor({ images, colors, onChange, onUploadBusy }: Props) {
   const update = (key: string, patch: Partial<ImageForm>) =>
     onChange((cur) => cur.map((img) => (keyOf(img) === key ? { ...img, ...patch } : img)));
 
@@ -88,6 +103,7 @@ export function ImagesEditor({ images, colors, onChange }: Props) {
         multiple
         label="Tải ảnh lên"
         onUploaded={(urls) => onChange((cur) => [...cur, ...urls.map((url) => ({ id: null, url, colorRef: null }))])}
+        onBusyChange={onUploadBusy}
       />
     </div>
   );
