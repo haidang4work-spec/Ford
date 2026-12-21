@@ -28,11 +28,13 @@ export interface PublicSettings {
 
 export const DEFAULT_DEALER_NAME = 'Tư vấn bán hàng Ford';
 const REVALIDATE_SECONDS = 300;
+type PublicCacheTag = 'public-catalog' | 'public-settings';
 
 // Mọi hàm đọc dữ liệu chỉ tạo client Supabase khi được gọi (lúc có request), nên `next build` không cần env.
 // Kết quả được cache bằng Data Cache 300 giây: trang vẫn đọc được `?loai=` mà không gọi Supabase mỗi lượt.
-function cached<A extends unknown[], R>(key: string, fn: (...args: A) => Promise<R>) {
-  return unstable_cache(fn, ['public', key], { revalidate: REVALIDATE_SECONDS });
+// `tag` để quản trị xóa cache ngay khi sửa dữ liệu (xem src/lib/revalidate.ts).
+function cached<A extends unknown[], R>(key: string, tag: PublicCacheTag, fn: (...args: A) => Promise<R>) {
+  return unstable_cache(fn, ['public', key], { revalidate: REVALIDATE_SECONDS, tags: [tag] });
 }
 
 function orThrow<T>(res: { data: T | null; error: { message: string } | null }, what: string): T {
@@ -94,7 +96,7 @@ function toCard(m: ModelRow, minPrice: number | null): PublicModelCard {
   };
 }
 
-export const getPublishedModels = cached('models', async (): Promise<PublicModelCard[]> => {
+export const getPublishedModels = cached('models', 'public-catalog', async (): Promise<PublicModelCard[]> => {
   const db = createPublicSupabase();
   const [models, variants] = await Promise.all([
     db.from('public_models').select('*').order('sort_order').order('name'),
@@ -109,7 +111,7 @@ export const getPublishedModels = cached('models', async (): Promise<PublicModel
   return (orThrow(models, 'danh sách xe') as ModelRow[]).map((m) => toCard(m, min.get(m.id) ?? null));
 });
 
-export const getPublicModel = cached('model', async (slug: string): Promise<PublicModelDetail | null> => {
+export const getPublicModel = cached('model', 'public-catalog', async (slug: string): Promise<PublicModelDetail | null> => {
   const db = createPublicSupabase();
   const modelRes = await db.from('public_models').select('*').eq('slug', slug).maybeSingle();
   const m = orThrow(modelRes, 'dòng xe') as ModelRow | null;
@@ -142,7 +144,7 @@ export const getPublicModel = cached('model', async (slug: string): Promise<Publ
   };
 });
 
-export const getPublicSettings = cached('settings', async (): Promise<PublicSettings> => {
+export const getPublicSettings = cached('settings', 'public-settings', async (): Promise<PublicSettings> => {
   const res = await createPublicSupabase().from('public_settings').select('*').limit(1).maybeSingle();
   const s = orThrow(res, 'cài đặt') as Record<string, unknown> | null;
   return {
@@ -157,7 +159,7 @@ export const getPublicSettings = cached('settings', async (): Promise<PublicSett
   };
 });
 
-export const getPublicRegions = cached('regions', async (): Promise<{ id: string; name: string }[]> => {
+export const getPublicRegions = cached('regions', 'public-catalog', async (): Promise<{ id: string; name: string }[]> => {
   const res = await createPublicSupabase().from('public_regions').select('id, name').order('sort_order');
   return orThrow(res, 'khu vực') as { id: string; name: string }[];
 });
@@ -180,7 +182,7 @@ export interface PublicVariantOption {
   name: string;
 }
 
-export const getPublicVariantOptions = cached('variant-options', async (): Promise<PublicVariantOption[]> => {
+export const getPublicVariantOptions = cached('variant-options', 'public-catalog', async (): Promise<PublicVariantOption[]> => {
   const res = await createPublicSupabase()
     .from('public_variants')
     .select('id, model_id, name')
