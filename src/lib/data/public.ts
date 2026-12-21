@@ -173,3 +173,37 @@ export async function getPublicSettingsSafe(): Promise<PublicSettings> {
     };
   }
 }
+
+export interface PublicVariantOption {
+  id: string;
+  modelId: string;
+  name: string;
+}
+
+export const getPublicVariantOptions = cached('variant-options', async (): Promise<PublicVariantOption[]> => {
+  const res = await createPublicSupabase()
+    .from('public_variants')
+    .select('id, model_id, name')
+    .order('sort_order');
+  return (orThrow(res, 'phiên bản') as { id: string; model_id: string; name: string }[]).map((v) => ({
+    id: v.id,
+    modelId: v.model_id,
+    name: v.name,
+  }));
+});
+
+export interface LeadFormOptions {
+  models: { id: string; name: string }[];
+  variants: PublicVariantOption[];
+  regions: { id: string; name: string }[];
+}
+
+/** Dữ liệu cho form "Nhận báo giá"; lỗi đọc thì form vẫn dùng được (chỉ thiếu lựa chọn). */
+export async function getLeadFormOptions(): Promise<LeadFormOptions> {
+  const [models, variants, regions] = await Promise.all([
+    getPublishedModels().catch(() => []),
+    getPublicVariantOptions().catch(() => []),
+    getPublicRegions().catch(() => []),
+  ]);
+  return { models: models.map((m) => ({ id: m.id, name: m.name })), variants, regions };
+}

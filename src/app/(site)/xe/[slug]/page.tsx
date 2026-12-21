@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
+  getLeadFormOptions,
   getPublicModel,
   getPublicSettingsSafe,
   getPublishedModels,
@@ -13,6 +14,7 @@ import { Gallery } from '../../_components/Gallery';
 import { Highlights } from '../../_components/Highlights';
 import { Promotions } from '../../_components/Promotions';
 import { SpecTable } from '../../_components/SpecTable';
+import { LeadForm } from '../../_components/LeadForm';
 import { VariantTable } from '../../_components/VariantTable';
 
 export const revalidate = 300;
@@ -46,7 +48,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ModelPage({ params }: Props) {
   const { slug } = await params;
-  const [model, settings] = await Promise.all([getPublicModel(slug), getPublicSettingsSafe()]);
+  const [model, settings, options] = await Promise.all([
+    getPublicModel(slug),
+    getPublicSettingsSafe(),
+    getLeadFormOptions(),
+  ]);
   if (!model) notFound();
 
   return (
@@ -97,6 +103,14 @@ export default async function ModelPage({ params }: Props) {
       <Highlights items={model.highlights} />
       <VariantTable variants={model.variants} />
       <SpecTable specs={model.specs} variants={model.variants} />
+
+      <section id="nhan-bao-gia" aria-labelledby="nhan-bao-gia-title" className="mx-auto max-w-md scroll-mt-4 pb-16">
+        <h2 id="nhan-bao-gia-title" className="mb-3 text-2xl font-bold text-gray-900">
+          Nhận báo giá {model.name}
+        </h2>
+        <p className="mb-4 text-gray-600">Để lại thông tin, tư vấn viên sẽ gọi lại ngay.</p>
+        <LeadForm options={options} zalo={settings.zalo} defaultModelId={model.id} />
+      </section>
     </main>
   );
 }
