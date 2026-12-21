@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -18,7 +18,7 @@ interface ModelOption { id: string; name: string }
 const blank: GiftForm = { id: null, name: '', kind: 'accessory', defaultValue: null, active: true, modelIds: [] };
 
 /** Form sửa một quà tặng, nằm trong Dialog. Lưu xong thì đóng và làm mới dữ liệu từ máy chủ. */
-function GiftEditor({ gift, models, onDone }: { gift: GiftForm; models: ModelOption[]; onDone: () => void }) {
+function GiftEditor({ gift, models, onDone }: { gift: GiftForm; models: ModelOption[]; onDone: (status?: string) => void }) {
   const router = useRouter();
   const [form, setForm] = useState<GiftForm>(gift);
   const [pending, startTransition] = useTransition();
@@ -38,9 +38,8 @@ function GiftEditor({ gift, models, onDone }: { gift: GiftForm; models: ModelOpt
     startTransition(async () => {
       const res = await callAction(() => saveGift(form));
       if (!res.ok) return setMessage({ ok: false, text: res.error });
-      setMessage({ ok: true, text: 'Đã lưu' });
       router.refresh();
-      onDone();
+      onDone('Đã lưu');
     });
   };
   const remove = () => {
@@ -53,7 +52,7 @@ function GiftEditor({ gift, models, onDone }: { gift: GiftForm; models: ModelOpt
         return setMessage({ ok: false, text: res.error });
       }
       router.refresh();
-      onDone();
+      onDone('Đã xóa');
     });
   };
 
@@ -101,7 +100,7 @@ function GiftEditor({ gift, models, onDone }: { gift: GiftForm; models: ModelOpt
         <Button disabled={pending} onClick={save}>
           {pending ? 'Đang lưu…' : 'Lưu'}
         </Button>
-        <Button variant="secondary" disabled={pending} onClick={onDone}>
+        <Button variant="secondary" disabled={pending} onClick={() => onDone()}>
           Hủy
         </Button>
         {form.id !== null && (
@@ -129,15 +128,27 @@ export function GiftManager({ gifts, models }: { gifts: GiftForm[]; models: Mode
   const [editing, setEditing] = useState<GiftForm | null>(null);
   // Đổi `session` để dựng lại form từ đầu mỗi lần mở.
   const [session, setSession] = useState(0);
+  const [status, setStatus] = useState<string | null>(null);
   const open = (g: GiftForm) => {
     setSession((s) => s + 1);
     setEditing(g);
+    setStatus(null);
   };
+  useEffect(() => {
+    if (!status) return;
+    const t = setTimeout(() => setStatus(null), 4000);
+    return () => clearTimeout(t);
+  }, [status]);
 
   return (
     <>
       <div>
         <Button onClick={() => open(blank)}>Thêm quà tặng</Button>
+        {status && (
+          <p role="status" className="mt-2 text-sm text-green-700">
+            {status}
+          </p>
+        )}
       </div>
       <ul className="flex flex-col gap-3">
         {gifts.map((g) => (
@@ -161,7 +172,10 @@ export function GiftManager({ gifts, models }: { gifts: GiftForm[]; models: Mode
         {gifts.length === 0 && <li className="text-sm text-gray-500">Chưa có quà tặng nào.</li>}
       </ul>
       <Dialog open={editing !== null} onClose={() => setEditing(null)} title={editing?.id ? 'Sửa quà tặng' : 'Thêm quà tặng'} variant="sheet">
-        {editing && <GiftEditor key={session} gift={editing} models={models} onDone={() => setEditing(null)} />}
+        {editing && <GiftEditor key={session} gift={editing} models={models} onDone={(msg) => {
+              setEditing(null);
+              if (msg) setStatus(msg);
+            }} />}
       </Dialog>
     </>
   );
