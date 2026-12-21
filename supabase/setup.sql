@@ -1,6 +1,6 @@
 -- supabase/setup.sql: FILE SINH TỰ ĐỘNG bằng `npm run db:bundle`. Đừng sửa tay.
 -- Cách dùng: mở dự án Supabase mới → SQL Editor → dán toàn bộ file này → Run.
--- Gồm: migrations/0001_schema.sql, seed.sql
+-- Gồm: migrations/0001_schema.sql, migrations/0002_rls.sql, migrations/0003_storage.sql, seed.sql
 
 -- ===== migrations/0001_schema.sql =====
 
@@ -227,7 +227,7 @@ alter table public.quote_counters enable row level security;
 -- Người đang đăng nhập là nhân viên (tư vấn viên hoặc quản trị) đang hoạt động.
 create function public.is_staff() returns boolean
 language sql stable security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
   select exists (select 1 from profiles where id = auth.uid() and active);
 $$;
@@ -235,7 +235,7 @@ $$;
 -- Người đang đăng nhập là quản trị đang hoạt động.
 create function public.is_admin() returns boolean
 language sql stable security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
   select exists (select 1 from profiles where id = auth.uid() and active and role = 'admin');
 $$;
@@ -287,7 +287,7 @@ create trigger profiles_protect_columns before update on public.profiles
 -- Khóa advisory giữ tới hết giao dịch để 2 quản trị khóa lẫn nhau cùng lúc không lọt.
 create function public.profiles_keep_admin() returns trigger
 language plpgsql security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 begin
   if old.role = 'admin' and old.active
@@ -326,12 +326,17 @@ end;
 $$;
 
 -- Gán number/year/seq cho báo giá mới (bỏ qua số client gửi lên) và ghi số vào snapshot.
+-- Người đăng nhập không tự đặt được created_at (nên không giả được năm trong số); chủ sở hữu
+-- CSDL và khóa service_role (auth.uid() rỗng) thì được, để nhập dữ liệu cũ.
 -- Security definer để tư vấn viên lưu được báo giá mà không cần quyền trên quote_counters.
 create function public.quotes_assign_number() returns trigger
 language plpgsql security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 begin
+  if auth.uid() is not null then
+    new.created_at := now();
+  end if;
   new.number := next_quote_number(new.created_at);
   new.year := split_part(new.number, '-', 2)::int;
   new.seq := split_part(new.number, '-', 3)::int;
@@ -345,10 +350,31 @@ $$;
 create trigger quotes_assign_number before insert on public.quotes
   for each row execute function public.quotes_assign_number();
 
+-- Sửa báo giá không bao giờ đổi hay làm mất số báo giá, ngày tạo, người tạo. Áp dụng cho mọi người.
+create function public.quotes_keep_number() returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  new.number := old.number;
+  new.year := old.year;
+  new.seq := old.seq;
+  new.created_at := old.created_at;
+  new.created_by := old.created_by;
+  if jsonb_typeof(new.snapshot) = 'object' then
+    new.snapshot := jsonb_set(new.snapshot, '{number}', to_jsonb(old.number));
+  end if;
+  return new;
+end;
+$$;
+
+create trigger quotes_keep_number before update on public.quotes
+  for each row execute function public.quotes_keep_number();
+
 -- Báo giá gắn với khách mới / đã liên hệ thì khách chuyển sang "Đã báo giá".
 create function public.quotes_mark_lead_quoted() returns trigger
 language plpgsql security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 begin
   if new.lead_id is not null then
@@ -378,7 +404,7 @@ create function public.submit_lead(
   p_note text default null
 ) returns text
 language plpgsql security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 declare
   v_name text := btrim(coalesce(p_full_name, ''));
@@ -606,6 +632,172 @@ revoke execute on function public.next_quote_number(timestamptz) from public, an
 revoke execute on function public.admin_save_model(jsonb) from public, anon;
 revoke execute on function public.reorder_models(uuid[]) from public, anon;
 grant execute on function public.submit_lead(text, text, uuid, uuid, uuid, text, text) to anon, authenticated;
+
+-- ===== migrations/0002_rls.sql =====
+
+-- 0002_rls.sql: phân quyền bằng Row Level Security, view công khai cho khách.
+--
+-- | Bảng                                    | anon                    | sales                        | admin      |
+-- |-----------------------------------------|-------------------------|------------------------------|------------|
+-- | settings, vehicle_categories, regions,  | —                       | đọc                          | toàn quyền |
+-- | models, colors, model_images, variants, |                         |                              |            |
+-- | gift_items, gift_item_models            |                         |                              |            |
+-- | leads                                   | — (chỉ qua submit_lead) | đọc/thêm/sửa                 | toàn quyền |
+-- | quotes                                  | —                       | đọc/thêm/sửa; xóa của mình   | toàn quyền |
+-- | profiles                                | —                       | đọc; sửa hàng của mình       | toàn quyền |
+-- | quote_counters                          | —                       | —                            | —          |
+--
+-- Khách (anon) không có policy nào nên không đọc/ghi được bảng nào: chỉ đọc qua các view public_*
+-- và chỉ gửi thông tin qua hàm submit_lead. Policy chỉ cấp cho authenticated rồi lọc bằng
+-- is_staff()/is_admin(), nên tài khoản bị khóa hoặc đăng nhập mà không có hồ sơ cũng không thấy gì.
+-- Hàm viết dạng (select is_staff()) để Postgres tính một lần mỗi câu lệnh thay vì mỗi hàng.
+-- Báo giá mới luôn đứng tên người đang đăng nhập (kể cả quản trị). Khi sửa, trigger
+-- quotes_keep_number (0001) giữ nguyên số, ngày tạo, người tạo.
+
+-- =============================================================================
+-- Danh mục xe, phí, cài đặt: nhân viên đọc, quản trị toàn quyền
+-- =============================================================================
+
+create policy staff_select on public.settings for select to authenticated using ((select is_staff()));
+create policy admin_all on public.settings for all to authenticated
+  using ((select is_admin())) with check ((select is_admin()));
+
+create policy staff_select on public.vehicle_categories for select to authenticated using ((select is_staff()));
+create policy admin_all on public.vehicle_categories for all to authenticated
+  using ((select is_admin())) with check ((select is_admin()));
+
+create policy staff_select on public.regions for select to authenticated using ((select is_staff()));
+create policy admin_all on public.regions for all to authenticated
+  using ((select is_admin())) with check ((select is_admin()));
+
+create policy staff_select on public.models for select to authenticated using ((select is_staff()));
+create policy admin_all on public.models for all to authenticated
+  using ((select is_admin())) with check ((select is_admin()));
+
+create policy staff_select on public.colors for select to authenticated using ((select is_staff()));
+create policy admin_all on public.colors for all to authenticated
+  using ((select is_admin())) with check ((select is_admin()));
+
+create policy staff_select on public.model_images for select to authenticated using ((select is_staff()));
+create policy admin_all on public.model_images for all to authenticated
+  using ((select is_admin())) with check ((select is_admin()));
+
+create policy staff_select on public.variants for select to authenticated using ((select is_staff()));
+create policy admin_all on public.variants for all to authenticated
+  using ((select is_admin())) with check ((select is_admin()));
+
+create policy staff_select on public.gift_items for select to authenticated using ((select is_staff()));
+create policy admin_all on public.gift_items for all to authenticated
+  using ((select is_admin())) with check ((select is_admin()));
+
+create policy staff_select on public.gift_item_models for select to authenticated using ((select is_staff()));
+create policy admin_all on public.gift_item_models for all to authenticated
+  using ((select is_admin())) with check ((select is_admin()));
+
+-- =============================================================================
+-- Khách để lại thông tin: nhân viên đọc/thêm/sửa, chỉ quản trị xóa
+-- =============================================================================
+
+create policy staff_select on public.leads for select to authenticated using ((select is_staff()));
+create policy staff_insert on public.leads for insert to authenticated with check ((select is_staff()));
+create policy staff_update on public.leads for update to authenticated
+  using ((select is_staff())) with check ((select is_staff()));
+create policy admin_delete on public.leads for delete to authenticated using ((select is_admin()));
+
+-- =============================================================================
+-- Báo giá: nhân viên đọc/sửa mọi báo giá, chỉ thêm báo giá đứng tên mình,
+-- tư vấn viên chỉ xóa báo giá của mình, quản trị xóa được mọi báo giá
+-- =============================================================================
+
+create policy staff_select on public.quotes for select to authenticated using ((select is_staff()));
+create policy staff_insert_own on public.quotes for insert to authenticated
+  with check ((select is_staff()) and created_by = (select auth.uid()));
+create policy staff_update on public.quotes for update to authenticated
+  using ((select is_staff())) with check ((select is_staff()));
+create policy staff_delete_own on public.quotes for delete to authenticated
+  using ((select is_staff()) and created_by = (select auth.uid()));
+create policy admin_delete on public.quotes for delete to authenticated using ((select is_admin()));
+
+-- =============================================================================
+-- Hồ sơ nhân viên: nhân viên đọc hết, sửa hàng của mình (trigger profiles_protect_columns
+-- chặn đổi vai trò/trạng thái); quản trị toàn quyền. Tạo tài khoản dùng khóa service_role.
+-- =============================================================================
+
+create policy staff_select on public.profiles for select to authenticated using ((select is_staff()));
+create policy staff_update_own on public.profiles for update to authenticated
+  using (id = (select auth.uid()) and (select is_staff())) with check (id = (select auth.uid()));
+create policy admin_all on public.profiles for all to authenticated
+  using ((select is_admin())) with check ((select is_admin()));
+
+-- =============================================================================
+-- Bộ đếm số báo giá: chỉ trigger quotes_assign_number (security definer) ghi vào
+-- =============================================================================
+
+revoke all on public.quote_counters from anon, authenticated;
+
+-- =============================================================================
+-- View công khai cho trang web của khách
+-- =============================================================================
+-- View chạy với quyền chủ sở hữu (mặc định, không phải security_invoker) nên bỏ qua RLS của
+-- bảng gốc và tự lọc phần đang hiển thị. Vì vậy chỉ được cấp quyền đọc: nếu còn quyền
+-- ghi mặc định thì ai cũng sửa được bảng gốc qua view.
+
+create view public.public_settings as
+  select dealer_name, hotline, zalo, address, logo_url, banner_image_url, banner_title, banner_subtitle
+  from public.settings;
+
+create view public.public_models as
+  select id, slug, name, tagline, body_type, fuel, seats, description, highlights, specs,
+         public_promotions, hero_image_url, published, sort_order
+  from public.models
+  where published;
+
+create view public.public_variants as
+  select v.id, v.model_id, v.name, v.list_price, v.sort_order
+  from public.variants v
+  where v.published and exists (select 1 from public.models m where m.id = v.model_id and m.published);
+
+create view public.public_colors as
+  select c.id, c.model_id, c.name, c.hex, c.image_url, c.sort_order
+  from public.colors c
+  where exists (select 1 from public.models m where m.id = c.model_id and m.published);
+
+create view public.public_model_images as
+  select i.id, i.model_id, i.url, i.color_id, i.sort_order
+  from public.model_images i
+  where exists (select 1 from public.models m where m.id = i.model_id and m.published);
+
+create view public.public_regions as
+  select id, name, sort_order
+  from public.regions
+  where active;
+
+revoke all on public.public_settings, public.public_models, public.public_variants, public.public_colors,
+  public.public_model_images, public.public_regions from anon, authenticated;
+grant select on public.public_settings, public.public_models, public.public_variants, public.public_colors,
+  public.public_model_images, public.public_regions to anon, authenticated;
+
+-- ===== migrations/0003_storage.sql =====
+
+-- 0003_storage.sql: kho ảnh "media" (logo, banner, ảnh xe) trên Supabase Storage.
+-- Bucket public: ai cũng xem ảnh qua link công khai, link này không đi qua RLS.
+-- storage.objects đã bật RLS sẵn trên Supabase; chỉ quản trị đang hoạt động được tải lên, sửa, xóa.
+-- Quản trị cần thêm quyền đọc storage.objects vì Storage đọc hàng trước khi xóa/ghi đè/liệt kê.
+-- Khách và tư vấn viên không cần đọc bảng này, nên không liệt kê được tên file.
+
+insert into storage.buckets (id, name, public)
+values ('media', 'media', true)
+on conflict (id) do update set public = excluded.public;
+
+create policy media_admin_select on storage.objects for select to authenticated
+  using (bucket_id = 'media' and (select public.is_admin()));
+create policy media_admin_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'media' and (select public.is_admin()));
+create policy media_admin_update on storage.objects for update to authenticated
+  using (bucket_id = 'media' and (select public.is_admin()))
+  with check (bucket_id = 'media' and (select public.is_admin()));
+create policy media_admin_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'media' and (select public.is_admin()));
 
 -- ===== seed.sql =====
 

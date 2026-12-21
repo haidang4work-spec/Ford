@@ -221,7 +221,7 @@ alter table public.quote_counters enable row level security;
 -- Người đang đăng nhập là nhân viên (tư vấn viên hoặc quản trị) đang hoạt động.
 create function public.is_staff() returns boolean
 language sql stable security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
   select exists (select 1 from profiles where id = auth.uid() and active);
 $$;
@@ -229,7 +229,7 @@ $$;
 -- Người đang đăng nhập là quản trị đang hoạt động.
 create function public.is_admin() returns boolean
 language sql stable security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
   select exists (select 1 from profiles where id = auth.uid() and active and role = 'admin');
 $$;
@@ -281,7 +281,7 @@ create trigger profiles_protect_columns before update on public.profiles
 -- Khóa advisory giữ tới hết giao dịch để 2 quản trị khóa lẫn nhau cùng lúc không lọt.
 create function public.profiles_keep_admin() returns trigger
 language plpgsql security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 begin
   if old.role = 'admin' and old.active
@@ -320,12 +320,17 @@ end;
 $$;
 
 -- Gán number/year/seq cho báo giá mới (bỏ qua số client gửi lên) và ghi số vào snapshot.
+-- Người đăng nhập không tự đặt được created_at (nên không giả được năm trong số); chủ sở hữu
+-- CSDL và khóa service_role (auth.uid() rỗng) thì được, để nhập dữ liệu cũ.
 -- Security definer để tư vấn viên lưu được báo giá mà không cần quyền trên quote_counters.
 create function public.quotes_assign_number() returns trigger
 language plpgsql security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 begin
+  if auth.uid() is not null then
+    new.created_at := now();
+  end if;
   new.number := next_quote_number(new.created_at);
   new.year := split_part(new.number, '-', 2)::int;
   new.seq := split_part(new.number, '-', 3)::int;
@@ -339,10 +344,31 @@ $$;
 create trigger quotes_assign_number before insert on public.quotes
   for each row execute function public.quotes_assign_number();
 
+-- Sửa báo giá không bao giờ đổi hay làm mất số báo giá, ngày tạo, người tạo. Áp dụng cho mọi người.
+create function public.quotes_keep_number() returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  new.number := old.number;
+  new.year := old.year;
+  new.seq := old.seq;
+  new.created_at := old.created_at;
+  new.created_by := old.created_by;
+  if jsonb_typeof(new.snapshot) = 'object' then
+    new.snapshot := jsonb_set(new.snapshot, '{number}', to_jsonb(old.number));
+  end if;
+  return new;
+end;
+$$;
+
+create trigger quotes_keep_number before update on public.quotes
+  for each row execute function public.quotes_keep_number();
+
 -- Báo giá gắn với khách mới / đã liên hệ thì khách chuyển sang "Đã báo giá".
 create function public.quotes_mark_lead_quoted() returns trigger
 language plpgsql security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 begin
   if new.lead_id is not null then
@@ -372,7 +398,7 @@ create function public.submit_lead(
   p_note text default null
 ) returns text
 language plpgsql security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 declare
   v_name text := btrim(coalesce(p_full_name, ''));

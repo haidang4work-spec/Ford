@@ -110,3 +110,57 @@ export async function waitUntilBlocked(observer: Client, pid: number, timeoutMs 
   }
   throw new Error(`Kết nối ${pid} không đứng đợi khóa sau ${timeoutMs}ms`);
 }
+
+// Dữ liệu mẫu dùng chung (gọi khi đang là chủ sở hữu, trừ khi test muốn thử quyền của vai khác).
+
+export interface SavedQuote {
+  id: string;
+  number: string;
+  year: number;
+  seq: number;
+  snapshot: { number: string | null };
+}
+
+export async function insertQuote(
+  c: Client,
+  createdBy: string,
+  opts: { leadId?: string; createdAt?: string } = {},
+): Promise<SavedQuote> {
+  const [saved] = await rows<SavedQuote>(
+    c,
+    `insert into quotes (created_by, lead_id, customer_name, model_name, variant_name,
+                         total_on_road, deposit, remaining, snapshot, created_at)
+     values ($1, $2, 'Anh Minh', 'Mustang Mach-E', 'Premium', 1721180700, 50000000, 1671180700,
+             '{"version": 1, "number": null}', coalesce($3::timestamptz, now()))
+     returning id, number, year, seq, snapshot`,
+    [createdBy, opts.leadId ?? null, opts.createdAt ?? null],
+  );
+  return saved;
+}
+
+export async function insertLead(c: Client, status = 'new'): Promise<string> {
+  return q<string>(c, "insert into leads (full_name, phone, status) values ('Chị Lan', '0912345678', $1) returning id", [
+    status,
+  ]);
+}
+
+export async function insertCategory(c: Client): Promise<string> {
+  return q<string>(
+    c,
+    `insert into vehicle_categories (name, lptb_mode, plate_class, civil_insurance_fee, inspection_fee, road_fee_year)
+     values ('Xe bán tải', 'province', 'car', 530700, 90000, 1560000) returning id`,
+  );
+}
+
+export async function insertModel(
+  c: Client,
+  categoryId: string,
+  opts: { slug?: string; published?: boolean } = {},
+): Promise<string> {
+  return q<string>(
+    c,
+    `insert into models (slug, name, body_type, fuel, category_id, published)
+     values ($2, 'Xe test', 'suv', 'gasoline', $1, $3) returning id`,
+    [categoryId, opts.slug ?? 'xe-test', opts.published ?? false],
+  );
+}

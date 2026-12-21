@@ -10,6 +10,10 @@ import {
   connect,
   createStaff,
   errorOf,
+  insertCategory,
+  insertLead,
+  insertModel,
+  insertQuote,
   q,
   rows,
   waitUntilBlocked,
@@ -19,56 +23,12 @@ import {
 const LAST_ADMIN = 'Phải còn ít nhất một quản trị đang hoạt động';
 const ADMIN_ONLY = 'Chỉ quản trị mới được đổi vai trò hoặc trạng thái tài khoản';
 
-/** Chưa có policy RLS (thêm ở 0002_rls.sql): tắt RLS trong giao dịch sẽ rollback để test riêng trigger. */
+/**
+ * RLS (0002_rls.sql) đã chặn sửa hàng của người khác trước khi trigger chạy. Tắt RLS trong giao dịch
+ * sẽ rollback để test riêng trigger, phòng khi policy sau này nới ra.
+ */
 async function withoutRls(c: Client, table: string): Promise<void> {
   await c.query(`alter table ${table} disable row level security`);
-}
-
-interface SavedQuote {
-  id: string;
-  number: string;
-  year: number;
-  seq: number;
-  snapshot: { number: string | null };
-}
-
-async function insertQuote(
-  c: Client,
-  createdBy: string,
-  opts: { leadId?: string; createdAt?: string } = {},
-): Promise<SavedQuote> {
-  const [saved] = await rows<SavedQuote>(
-    c,
-    `insert into quotes (created_by, lead_id, customer_name, model_name, variant_name,
-                         total_on_road, deposit, remaining, snapshot, created_at)
-     values ($1, $2, 'Anh Minh', 'Mustang Mach-E', 'Premium', 1721180700, 50000000, 1671180700,
-             '{"version": 1, "number": null}', coalesce($3::timestamptz, now()))
-     returning id, number, year, seq, snapshot`,
-    [createdBy, opts.leadId ?? null, opts.createdAt ?? null],
-  );
-  return saved;
-}
-
-async function insertLead(c: Client, status = 'new'): Promise<string> {
-  return q<string>(c, "insert into leads (full_name, phone, status) values ('Chị Lan', '0912345678', $1) returning id", [
-    status,
-  ]);
-}
-
-async function insertCategory(c: Client): Promise<string> {
-  return q<string>(
-    c,
-    `insert into vehicle_categories (name, lptb_mode, plate_class, civil_insurance_fee, inspection_fee, road_fee_year)
-     values ('Xe bán tải', 'province', 'car', 530700, 90000, 1560000) returning id`,
-  );
-}
-
-async function insertModel(c: Client, categoryId: string): Promise<string> {
-  return q<string>(
-    c,
-    "insert into models (slug, name, body_type, fuel, category_id) values ('xe-test', 'Xe test', 'suv', 'gasoline', $1) returning id",
-    [categoryId],
-  );
 }
 
 describe('cấu trúc', () => {
@@ -108,7 +68,8 @@ describe('cấu trúc', () => {
       const byName = new Map(fns.map((f) => [f.proname, f]));
       for (const name of ['is_staff', 'is_admin', 'submit_lead']) expect(byName.get(name)?.prosecdef).toBe(true);
       for (const name of ['admin_save_model', 'reorder_models']) expect(byName.get(name)?.prosecdef).toBe(false);
-      expect(fns.filter((f) => f.prosecdef && !f.config.includes('search_path='))).toEqual([]);
+      // pg_temp đứng cuối để bảng tạm của người gọi không che được bảng thật.
+      expect(fns.filter((f) => f.prosecdef && !f.config.includes('search_path=public, pg_temp'))).toEqual([]);
     }));
 
   test('settings mặc định khớp mẫu báo giá, chỉ có 1 hàng', () =>
@@ -191,12 +152,46 @@ describe('số báo giá', () => {
       expect(forged).toEqual([{ number: 'BG-2026-0002', seq: 2, snapshot: { number: 'BG-2026-0002' } }]);
     }));
 
-  test('tư vấn viên lưu được báo giá dù không có quyền trên quote_counters', () =>
+  test('tư vấn viên lưu được báo giá dù không có quyền trên quote_counters; ngày tạo do máy chủ đặt', () =>
     withClient(async (c) => {
       const sales = await createStaff(c, 'sales');
-      await withoutRls(c, 'quotes');
       await asUser(c, sales);
-      expect((await insertQuote(c, sales, { createdAt: '2026-05-01T00:00:00Z' })).number).toBe('BG-2026-0001');
+      const year = await q<number>(c, "select extract(year from now() at time zone 'Asia/Ho_Chi_Minh')::int");
+      // Ngày tạo client gửi lên bị bỏ qua, nên không giả được năm trong số báo giá.
+      const saved = await insertQuote(c, sales, { createdAt: '2020-06-01T00:00:00Z' });
+      expect(saved).toMatchObject({ number: `BG-${year}-0001`, year });
+      expect(await q(c, 'select created_at = now() from quotes where id = $1', [saved.id])).toBe(true);
+    }));
+
+  test('sửa báo giá không đổi được số, năm, ngày tạo, người tạo', () =>
+    withClient(async (c) => {
+      const sales = await createStaff(c, 'sales');
+      const other = await createStaff(c, 'sales');
+      const { id } = await insertQuote(c, sales, { createdAt: '2026-05-01T00:00:00Z' });
+      const kept = { number: 'BG-2026-0001', year: 2026, seq: 1, created_by: sales, same_created_at: true };
+      const returning = `returning number, year, seq, created_by, created_at = '2026-05-01T00:00:00Z' as same_created_at,
+                                   customer_name, snapshot`;
+
+      await asUser(c, sales);
+      expect(
+        await rows(
+          c,
+          `update quotes set number = 'BG-2020-0099', year = 2020, seq = 99, created_at = '2020-01-01', created_by = $2,
+                             customer_name = 'Chị Hoa', snapshot = '{"version": 2, "number": "BG-2020-0099"}'
+           where id = $1 ${returning}`,
+          [id, other],
+        ),
+      ).toEqual([{ ...kept, customer_name: 'Chị Hoa', snapshot: { version: 2, number: 'BG-2026-0001' } }]);
+      // Snapshot gửi lên không có số thì số được ghi lại.
+      expect(await rows(c, `update quotes set snapshot = '{"version": 3}' where id = $1 ${returning}`, [id])).toEqual([
+        { ...kept, customer_name: 'Chị Hoa', snapshot: { version: 3, number: 'BG-2026-0001' } },
+      ]);
+
+      // Khóa service_role của máy chủ cũng không đổi được.
+      await asService(c);
+      expect(await rows(c, `update quotes set number = 'BG-2020-0099', seq = 99 where id = $1 ${returning}`, [id])).toEqual([
+        { ...kept, customer_name: 'Chị Hoa', snapshot: { version: 3, number: 'BG-2026-0001' } },
+      ]);
     }));
 
   test('số tiền vô lý không lưu được', () =>
