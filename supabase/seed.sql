@@ -26,7 +26,9 @@ on conflict (id) do update set
 --  * TNDS bắt buộc: Nghị định 67/2023/NĐ-CP, biểu phí gộp VAT 10%: xe dưới 6 chỗ không kinh doanh 480.700
 --    (437.000 + VAT), 6-11 chỗ 873.400 (794.000 + VAT), pickup/van chở người và hàng 437.000 + VAT = 480.700.
 --    https://www.chubb.com/vn-vn/assurance/products/automobile-ctpl.html và https://momo.vn/bao-hiem-o-to/bat-buoc (truy cập 2026-12-21).
---    LƯU Ý: brief ghi 530.700 nhưng nguồn ghi 480.700 (gộp VAT) nên dùng 480.700.
+--    GHI CHÚ CHO CHỦ ĐẠI LÝ: seed dùng 530.700 theo brief/mẫu báo giá của chủ dự án, nhưng các nguồn trên ghi 480.700 (gộp VAT)
+--    cho xe dưới 6 chỗ và pickup. Cần rà lại số TNDS thực tế đại lý đang thu.
+--    Xe 6-9 chỗ: 873.400 (đã xác minh). Xe bán tải, xe điện, 10-16 chỗ: 530.700 (số của dòng đầu, chưa xác minh riêng).
 --  * Phí đường bộ 1.560.000/năm: xe chở người dưới 10 chỗ đăng ký tên cá nhân (130.000/tháng),
 --    https://thuvienphapluat.vn/hoi-dap-phap-luat/xe-cho-nguoi-duoi-10-cho-co-muc-thu-phi-su-dung-duong-bo-la-bao-nhieu-138066097.html (truy cập 2026-12-21).
 --  * Đăng kiểm 90.000: số của chủ dự án (brief); tìm kiếm chưa xác nhận được.
@@ -34,11 +36,11 @@ on conflict (id) do update set
 -- =============================================================================
 
 insert into public.vehicle_categories (id, name, lptb_mode, lptb_multiplier, lptb_fixed_rate, lptb_zero_note, plate_class, civil_insurance_fee, inspection_fee, road_fee_year, sort_order, needs_review) values
-  ('fac65bd5-b5ee-577d-8c03-e76e285d3a0f', 'Xe con dưới 6 chỗ (xăng/dầu)', 'province', 1, 0, null, 'car', 480700, 90000, 1560000, 1, true),
+  ('fac65bd5-b5ee-577d-8c03-e76e285d3a0f', 'Xe con dưới 6 chỗ (xăng/dầu)', 'province', 1, 0, null, 'car', 530700, 90000, 1560000, 1, true),
   ('62a26576-0a4c-5ab6-808e-9df700c550c1', 'Xe con 6–9 chỗ (xăng/dầu)', 'province', 1, 0, null, 'car', 873400, 90000, 1560000, 2, true),
-  ('2f629ae1-a7ad-509a-83ee-341a881c7909', 'Xe bán tải', 'province', 0.6, 0, null, 'car', 480700, 90000, 1560000, 3, true),
-  ('ba3db819-f9a3-564e-a4b7-c356b82a83c2', 'Xe điện chạy pin', 'fixed', 1, 0, 'Thuế trước bạ xe điện 0%', 'car', 480700, 90000, 1560000, 4, true),
-  ('4eb4d16a-178f-58ac-9fa1-5dc9cb57de1a', 'Xe chở người 10–16 chỗ', 'fixed', 1, 0.02, null, 'other', 480700, 90000, 1560000, 5, true);
+  ('2f629ae1-a7ad-509a-83ee-341a881c7909', 'Xe bán tải', 'province', 0.6, 0, null, 'car', 530700, 90000, 1560000, 3, true),
+  ('ba3db819-f9a3-564e-a4b7-c356b82a83c2', 'Xe điện chạy pin', 'fixed', 1, 0, 'Thuế trước bạ xe điện 0%', 'car', 530700, 90000, 1560000, 4, true),
+  ('4eb4d16a-178f-58ac-9fa1-5dc9cb57de1a', 'Xe chở người 10–16 chỗ', 'fixed', 1, 0.02, null, 'other', 530700, 90000, 1560000, 5, true);
 
 -- =============================================================================
 -- Nơi đăng ký: 34 tỉnh/thành sau sáp nhập 2025

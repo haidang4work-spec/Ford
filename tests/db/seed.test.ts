@@ -13,6 +13,7 @@ describe('seed.sql', () => {
       expect(await q(c, "select lptb_rate from regions where name='TP. Hồ Chí Minh'")).toBe('0.1000');
       expect(await q(c, "select lptb_rate from regions where name='Hà Tĩnh'")).toBe('0.1100');
       expect(await q(c, "select lptb_fixed_rate from vehicle_categories where name='Xe điện chạy pin'")).toBe('0.0000');
+      expect(await q(c, "select civil_insurance_fee from vehicle_categories where name='Xe điện chạy pin'")).toBe('530700');
       expect(await count(c, 'vehicle_categories')).toBe(5);
       expect(await count(c, 'vehicle_categories where needs_review')).toBe(5);
       expect(await count(c, 'settings')).toBe(1);
