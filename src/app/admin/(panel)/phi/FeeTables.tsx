@@ -8,9 +8,8 @@ import { MoneyInput, PercentInput } from '@/components/ui/MoneyInput';
 import { Select } from '@/components/ui/Select';
 import type { CategoryRow, RegionRow } from '@/lib/data/admin';
 import type { ActionResult } from '@/lib/action-result';
+import { toPayload, withKeys, type Keyed } from '@/lib/fee-rows';
 import { saveCategories, saveRegions } from './actions';
-
-type Keyed<T> = T & { key: string };
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -24,8 +23,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 /** Danh sách sửa tại chỗ + nút Lưu riêng. Mỗi hàng có `key` cục bộ, không gửi lên máy chủ. */
 function useRows<T extends { id: string | null; needsReview: boolean }>(initial: T[]) {
   const counter = useRef(0);
-  const nextKey = () => `new-${counter.current++}`;
-  const [rows, setRows] = useState<Keyed<T>[]>(() => initial.map((r, i) => ({ ...r, key: r.id ?? `init-${i}` })));
+  const [rows, setRows] = useState<Keyed<T>[]>(() => withKeys(initial, 'init'));
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -38,18 +36,20 @@ function useRows<T extends { id: string | null; needsReview: boolean }>(initial:
     setMessage(null);
   };
   const add = (row: T) => {
-    setRows((cur) => [...cur, { ...row, key: nextKey() }]);
+    setRows((cur) => [...cur, { ...row, key: `new-${counter.current++}` }]);
     setMessage(null);
   };
-  const save = (action: (rows: T[]) => Promise<ActionResult>) => {
+  /** Lưu; thành công thì thay danh sách bằng bản máy chủ trả về (có id thật). */
+  const save = (action: (rows: T[]) => Promise<ActionResult<T[]>>) => {
+    if (pending) return;
     startTransition(async () => {
-      const payload = rows.map((r, i) => {
-        const { key, ...rest } = r;
-        void key;
-        return { ...rest, sortOrder: i } as unknown as T;
-      });
-      const res = await action(payload);
-      setMessage(res.ok ? { ok: true, text: 'Đã lưu' } : { ok: false, text: res.error });
+      const res = await action(toPayload(rows));
+      if (res.ok) {
+        setRows(withKeys(res.data, `saved-${counter.current++}`));
+        setMessage({ ok: true, text: 'Đã lưu' });
+      } else {
+        setMessage({ ok: false, text: res.error });
+      }
     });
   };
   return { rows, pending, message, update, remove, add, save };
@@ -157,7 +157,7 @@ function CategoriesSection({ initial }: { initial: CategoryRow[] }) {
       <Button variant="secondary" onClick={() => add(blankCategory)}>
         Thêm loại xe
       </Button>
-      <SaveBar pending={pending} message={message} onSave={() => save(saveCategories)} />
+      <SaveBar pending={pending} message={message} onSave={() => save(async (r) => { const res = await saveCategories(r); return res.ok ? { ok: true, data: res.data.categories } : res; })} />
     </Section>
   );
 }
@@ -193,7 +193,7 @@ function RegionsSection({ initial }: { initial: RegionRow[] }) {
       <Button variant="secondary" onClick={() => add(blankRegion)}>
         Thêm tỉnh/thành
       </Button>
-      <SaveBar pending={pending} message={message} onSave={() => save(saveRegions)} />
+      <SaveBar pending={pending} message={message} onSave={() => save(async (r) => { const res = await saveRegions(r); return res.ok ? { ok: true, data: res.data.regions } : res; })} />
     </Section>
   );
 }

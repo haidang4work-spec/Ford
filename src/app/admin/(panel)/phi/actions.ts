@@ -5,7 +5,7 @@ import { createServerSupabase } from '@/lib/supabase/server';
 import { revalidatePublic } from '@/lib/revalidate';
 import { categoriesSchema, regionsSchema } from '@/lib/fee-schema';
 import type { ActionResult } from '@/lib/action-result';
-import type { CategoryRow, RegionRow } from '@/lib/data/admin';
+import { fetchCategories, fetchRegions, type CategoryRow, type RegionRow } from '@/lib/data/admin';
 
 type Db = Awaited<ReturnType<typeof createServerSupabase>>;
 type Table = 'vehicle_categories' | 'regions';
@@ -58,17 +58,26 @@ async function syncTable(
   return { ok: true, data: null };
 }
 
+/** Đọc lại bảng sau khi lưu để client có id thật của hàng mới. */
+async function reread<T>(read: () => Promise<T>): Promise<ActionResult<T>> {
+  try {
+    return { ok: true, data: await read() };
+  } catch {
+    return { ok: false, error: 'Đã lưu nhưng không tải lại được. Vui lòng tải lại trang.' };
+  }
+}
+
 function dbError(code: string | undefined): string {
   return code === '23505' ? 'Tên bị trùng với một mục khác' : GENERIC_ERROR;
 }
 
-export async function saveCategories(input: CategoryRow[]): Promise<ActionResult> {
+export async function saveCategories(input: CategoryRow[]): Promise<ActionResult<{ categories: CategoryRow[] }>> {
   await requireAdmin();
   const parsed = categoriesSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Dữ liệu không hợp lệ' };
 
   const supabase = await createServerSupabase();
-  return syncTable(
+  const res = await syncTable(
     supabase,
     'vehicle_categories',
     parsed.data,
@@ -87,15 +96,17 @@ export async function saveCategories(input: CategoryRow[]): Promise<ActionResult
     }),
     'Không xóa được loại xe đang được mẫu xe sử dụng',
   );
+  if (!res.ok) return res;
+  return reread(async () => ({ categories: await fetchCategories(supabase) }));
 }
 
-export async function saveRegions(input: RegionRow[]): Promise<ActionResult> {
+export async function saveRegions(input: RegionRow[]): Promise<ActionResult<{ regions: RegionRow[] }>> {
   await requireAdmin();
   const parsed = regionsSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Dữ liệu không hợp lệ' };
 
   const supabase = await createServerSupabase();
-  return syncTable(
+  const res = await syncTable(
     supabase,
     'regions',
     parsed.data,
@@ -110,4 +121,6 @@ export async function saveRegions(input: RegionRow[]): Promise<ActionResult> {
     }),
     GENERIC_ERROR,
   );
+  if (!res.ok) return res;
+  return reread(async () => ({ regions: await fetchRegions(supabase) }));
 }

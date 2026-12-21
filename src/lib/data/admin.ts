@@ -81,39 +81,47 @@ export interface RegionRow extends RegionFees {
   needsReview: boolean;
 }
 
-/** Bảng phí lăn bánh cho trang quản trị (RLS: nhân viên đọc được). Sắp theo sort_order rồi tên. */
+type Db = Awaited<ReturnType<typeof createServerSupabase>>;
+
+/** Đọc loại xe, sắp theo sort_order rồi tên. */
+export async function fetchCategories(supabase: Db): Promise<CategoryRow[]> {
+  const { data, error } = await supabase.from('vehicle_categories').select('*').order('sort_order').order('name');
+  if (error) throw new Error(`Không đọc được loại xe: ${error.message}`);
+  return (data ?? []).map((r) => ({
+    id: String(r.id),
+    name: String(r.name),
+    sortOrder: Number(r.sort_order),
+    needsReview: Boolean(r.needs_review),
+    lptbMode: r.lptb_mode === 'fixed' ? 'fixed' : 'province',
+    lptbMultiplier: Number(r.lptb_multiplier),
+    lptbFixedRate: Number(r.lptb_fixed_rate),
+    lptbZeroNote: typeof r.lptb_zero_note === 'string' && r.lptb_zero_note ? r.lptb_zero_note : null,
+    plateClass: r.plate_class === 'other' ? 'other' : 'car',
+    civilInsuranceFee: Number(r.civil_insurance_fee),
+    inspectionFee: Number(r.inspection_fee),
+    roadFeeYear: Number(r.road_fee_year),
+  }));
+}
+
+/** Đọc tỉnh/thành, sắp theo sort_order rồi tên. */
+export async function fetchRegions(supabase: Db): Promise<RegionRow[]> {
+  const { data, error } = await supabase.from('regions').select('*').order('sort_order').order('name');
+  if (error) throw new Error(`Không đọc được tỉnh/thành: ${error.message}`);
+  return (data ?? []).map((r) => ({
+    id: String(r.id),
+    name: String(r.name),
+    sortOrder: Number(r.sort_order),
+    active: Boolean(r.active),
+    needsReview: Boolean(r.needs_review),
+    lptbRate: Number(r.lptb_rate),
+    plateFeeCar: Number(r.plate_fee_car),
+    plateFeeOther: Number(r.plate_fee_other),
+  }));
+}
+
+/** Bảng phí lăn bánh cho trang quản trị (RLS: nhân viên đọc được). */
 export async function getFeeTables(): Promise<{ categories: CategoryRow[]; regions: RegionRow[] }> {
   const supabase = await createServerSupabase();
-  const [cats, regs] = await Promise.all([
-    supabase.from('vehicle_categories').select('*').order('sort_order').order('name'),
-    supabase.from('regions').select('*').order('sort_order').order('name'),
-  ]);
-  if (cats.error) throw new Error(`Không đọc được loại xe: ${cats.error.message}`);
-  if (regs.error) throw new Error(`Không đọc được tỉnh/thành: ${regs.error.message}`);
-  return {
-    categories: (cats.data ?? []).map((r) => ({
-      id: String(r.id),
-      name: String(r.name),
-      sortOrder: Number(r.sort_order),
-      needsReview: Boolean(r.needs_review),
-      lptbMode: r.lptb_mode === 'fixed' ? 'fixed' : 'province',
-      lptbMultiplier: Number(r.lptb_multiplier),
-      lptbFixedRate: Number(r.lptb_fixed_rate),
-      lptbZeroNote: typeof r.lptb_zero_note === 'string' && r.lptb_zero_note ? r.lptb_zero_note : null,
-      plateClass: r.plate_class === 'other' ? 'other' : 'car',
-      civilInsuranceFee: Number(r.civil_insurance_fee),
-      inspectionFee: Number(r.inspection_fee),
-      roadFeeYear: Number(r.road_fee_year),
-    })),
-    regions: (regs.data ?? []).map((r) => ({
-      id: String(r.id),
-      name: String(r.name),
-      sortOrder: Number(r.sort_order),
-      active: Boolean(r.active),
-      needsReview: Boolean(r.needs_review),
-      lptbRate: Number(r.lptb_rate),
-      plateFeeCar: Number(r.plate_fee_car),
-      plateFeeOther: Number(r.plate_fee_other),
-    })),
-  };
+  const [categories, regions] = await Promise.all([fetchCategories(supabase), fetchRegions(supabase)]);
+  return { categories, regions };
 }
