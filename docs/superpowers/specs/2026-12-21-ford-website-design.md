@@ -1,6 +1,6 @@
 # Thiết kế: Website xe Ford + công cụ báo giá
 
-Ngày: 21/12/2026 · Trạng thái: chờ duyệt
+Ngày: 21/12/2026 · Trạng thái: đã duyệt
 
 ## 1. Mục đích
 
@@ -58,7 +58,7 @@ Một tư vấn bán hàng / đại lý Ford cần:
 - **Chi phí:**
   - Supabase gói Free giới hạn 500 MB dữ liệu, 1 GB ảnh, 5 GB băng thông/tháng. Ảnh phải được nén khi tải lên.
   - Supabase Free **tự tạm dừng sau 7 ngày ít hoạt động**, nên cần một tác vụ hằng ngày gọi vào CSDL.
-  - Nơi chạy web: xem §8, câu hỏi còn mở.
+  - Nơi chạy web: **Netlify gói miễn phí** (được phép dùng thương mại, xem §8).
 - **Tiếng Việt toàn bộ:**
   - Tiền viết dạng `1.699.000.000` (dấu chấm ngăn nghìn).
   - Font phải đủ dấu tiếng Việt, ví dụ Be Vietnam Pro.
@@ -430,9 +430,7 @@ Số tiền quan trọng in màu đỏ.
 - Cách chặn gửi trùng.
 - Biểu tượng tính năng.
 
-## 8. Câu hỏi còn mở
+## 8. Nơi chạy web (đã chốt)
 
-- **Chạy web ở đâu?**
-  - **Vercel gói miễn phí (Hobby) chỉ cho phép dùng cá nhân, phi thương mại.** Web bán xe là thương mại. Dùng Vercel đúng điều khoản phải là gói Pro, 20 USD/tháng.
-  - **Netlify gói miễn phí cho phép dùng thương mại**, chạy cùng mã nguồn Next.js.
-  - Chờ chủ dự án chọn. Mã nguồn giữ chuẩn Next.js, không dùng tính năng riêng của nền tảng nào, nên đổi nơi chạy sau này không phải sửa code.
+- **Netlify gói miễn phí.** Chủ dự án chọn sau khi biết gói miễn phí (Hobby) của Vercel chỉ cho dùng cá nhân, phi thương mại.
+- Mã nguồn giữ chuẩn Next.js, không dùng tính năng riêng của nền tảng nào, nên sau này chuyển sang Vercel Pro không phải sửa code.
