@@ -58,9 +58,11 @@ export function QuotePreview({
           pointerEvents: 'none',
         }}
       >
-        <div ref={captureRef} data-testid="quote-capture" style={{ width: DOC_WIDTH }}>
-          <QuoteDocument snapshot={snapshot} />
-        </div>
+        <QuoteDocument
+          snapshot={snapshot}
+          testId="quote-capture"
+          ref={captureRef}
+        />
       </div>
     </>
   );

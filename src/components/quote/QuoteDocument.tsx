@@ -1,6 +1,5 @@
-'use client';
-
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, ReactNode, Ref } from 'react';
+import { ImageWithFallback } from './ImageWithFallback';
 import { formatDateVi } from '@/lib/dates';
 import { formatVnd } from '@/lib/money';
 import type { QuoteSnapshot } from '@/lib/quote/snapshot';
@@ -29,7 +28,7 @@ function Row({
         display: 'flex',
         borderTop: B,
         background: bg,
-        padding: '8px 8px',
+        padding: '5px 8px',
         alignItems: 'center',
       }}
     >
@@ -38,18 +37,28 @@ function Row({
   );
 }
 
-export function QuoteDocument({ snapshot: s }: { snapshot: QuoteSnapshot }) {
+export function QuoteDocument({
+  snapshot: s,
+  testId = 'quote-document',
+  ref,
+}: {
+  snapshot: QuoteSnapshot;
+  testId?: string;
+  ref?: Ref<HTMLDivElement>;
+}) {
   const vis = quoteVisibility(s);
   const { accessories, valued } = splitGifts(s.gifts);
   const carLine = [
     toUpperVi(`${s.car.modelName} ${s.car.variantName}`),
     s.car.colorName ? ` – ${s.car.colorName}` : '',
   ].join('');
+  const hasImages = Boolean(s.dealer.logoUrl || s.car.imageUrl);
   const sideBySide = accessories.length > 0 && valued.length > 0;
 
   return (
     <div
-      data-testid="quote-document"
+      ref={ref}
+      data-testid={testId}
       style={{
         width: 800,
         background: '#fff',
@@ -75,18 +84,18 @@ export function QuoteDocument({ snapshot: s }: { snapshot: QuoteSnapshot }) {
       >
         {s.title}
       </div>
-      <div style={{ borderTop: B, padding: '6px 8px', fontWeight: 700 }}>
+      <div style={{ borderTop: B, padding: '4px 8px', fontWeight: 700 }}>
         Kính gửi: {s.greeting}
       </div>
-      <div style={{ borderTop: B, padding: '6px 8px', fontWeight: 700 }}>
+      <div style={{ borderTop: B, padding: '4px 8px', fontWeight: 700 }}>
         {carLine}
       </div>
-      <div style={{ display: 'flex', borderTop: B, minHeight: 220 }}>
+      <div style={{ display: 'flex', borderTop: B, height: hasImages ? 160 : undefined }}>
         <div
           style={{
             flex: 1,
             borderRight: B,
-            padding: 8,
+            padding: 6,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -97,7 +106,7 @@ export function QuoteDocument({ snapshot: s }: { snapshot: QuoteSnapshot }) {
         <div
           style={{
             flex: 1,
-            padding: 8,
+            padding: 6,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -186,7 +195,7 @@ export function QuoteDocument({ snapshot: s }: { snapshot: QuoteSnapshot }) {
         style={{
           background: QUOTE_COLORS.title,
           borderTop: B,
-          padding: '8px',
+          padding: '6px 8px',
           display: 'flex',
           alignItems: 'center',
         }}
@@ -231,7 +240,7 @@ export function QuoteDocument({ snapshot: s }: { snapshot: QuoteSnapshot }) {
         </div>
       )}
 
-      <div style={{ borderTop: B, padding: '8px', fontSize: 13 }}>
+      <div style={{ borderTop: B, padding: '6px 8px', fontSize: 13 }}>
         <div style={{ fontWeight: 700 }}>
           {[
             s.consultant.title,
@@ -285,43 +294,18 @@ function GiftColumn({
 
 function Logo({ url, name }: { url: string | null; name: string }) {
   return (
-    <>
-      <span
-        style={{ fontWeight: 700, fontSize: 18, display: url ? 'none' : 'block' }}
-        data-fallback
-      >
-        {name}
-      </span>
-      {url && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={url}
-          alt={name}
-          crossOrigin="anonymous"
-          style={{ maxWidth: '100%', maxHeight: 100, objectFit: 'contain' }}
-          onError={(e) => {
-            e.currentTarget.style.display = 'none';
-            const fb = e.currentTarget.previousElementSibling as HTMLElement | null;
-            if (fb) fb.style.display = 'block';
-          }}
-        />
-      )}
-    </>
+    <ImageWithFallback
+      key={url ?? 'none'}
+      url={url}
+      alt={name}
+      maxHeight={140}
+      fallback={<span style={{ fontWeight: 700, fontSize: 18 }}>{name}</span>}
+    />
   );
 }
 
 function CarImage({ url }: { url: string | null }) {
-  if (!url) return null;
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={url}
-      alt=""
-      crossOrigin="anonymous"
-      style={{ maxWidth: '100%', maxHeight: 200, objectFit: 'contain' }}
-      onError={(e) => {
-        e.currentTarget.style.display = 'none';
-      }}
-    />
+    <ImageWithFallback key={url ?? 'none'} url={url} alt="" maxHeight={140} />
   );
 }

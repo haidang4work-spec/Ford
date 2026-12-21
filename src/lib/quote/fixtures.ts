@@ -97,17 +97,19 @@ export const LONG_SNAPSHOT: QuoteSnapshot = buildSnapshot({
     imageUrl: "https://invalid.example/khong-co-anh.jpg",
   },
   dealer: { ...DEMO_ARGS.dealer, logoUrl: null },
+  footerNote:
+    "Giá và chương trình khuyến mãi có thể thay đổi theo từng thời điểm.\nVui lòng liên hệ tư vấn viên để được xác nhận trước khi đặt cọc.\nHình ảnh xe chỉ mang tính chất minh họa, trang bị thực tế theo phiên bản.\nGiá chưa bao gồm các phụ kiện lắp thêm ngoài chương trình.",
   gifts: Array.from(
     { length: 10 },
     (_, i): GiftLine =>
       i % 2 === 0
         ? {
-            name: `Phụ kiện chính hãng số ${i + 1} kèm lắp đặt miễn phí tại đại lý`,
+            name: `Phụ kiện chính hãng số ${i + 1} kèm lắp đặt miễn phí tại đại lý, bảo hành 12 tháng theo tiêu chuẩn nhà sản xuất`,
             kind: "accessory",
             value: null,
           }
         : {
-            name: `Gói ưu đãi có trị giá số ${i + 1}`,
+            name: `Gói ưu đãi có trị giá số ${i + 1} áp dụng cho khách hàng đặt cọc trong tháng, không cộng dồn các chương trình khác`,
             kind: "valued",
             value: (i + 1) * 1_000_000,
           },
