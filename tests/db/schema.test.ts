@@ -74,6 +74,7 @@ describe('cấu trúc', () => {
 
   test('settings mặc định khớp mẫu báo giá, chỉ có 1 hàng', () =>
     withClient(async (c) => {
+      await c.query('delete from settings'); // seed.sql đã tạo sẵn dòng settings
       const [s] = await rows(c, 'insert into settings default values returning *');
       expect(s).toMatchObject({
         id: 1,
@@ -91,6 +92,7 @@ describe('cấu trúc', () => {
   test('updated_at tự cập nhật khi sửa settings, models, leads, quotes', () =>
     withClient(async (c) => {
       const staff = await createStaff(c, 'sales');
+      await c.query('delete from settings'); // seed.sql đã tạo sẵn dòng settings
       await c.query('insert into settings default values');
       const model = await insertModel(c, await insertCategory(c));
       const lead = await insertLead(c);
@@ -450,6 +452,7 @@ describe('quản lý xe', () => {
 
   test('admin_save_model ghi trọn gói và xóa phần đã bỏ', () =>
     withClient(async (c) => {
+      await c.query('delete from models'); // seed.sql đã có dòng xe slug 'ranger'
       const category = await insertCategory(c);
       const gift = await q<string>(c, "insert into gift_items (name, kind) values ('Bao da tay lái', 'accessory') returning id");
       const first = {
@@ -558,6 +561,7 @@ describe('quản lý xe', () => {
 
   test('dòng xe mới xếp cuối; reorder_models đặt thứ tự theo mảng', () =>
     withClient(async (c) => {
+      await c.query('delete from models'); // bỏ dòng xe của seed.sql để đếm thứ tự từ đầu
       const category = await insertCategory(c);
       const base = { body_type: 'suv', fuel: 'gasoline', category_id: category };
       const m1 = await save(c, { ...base, slug: 'm1', name: 'M1' });
