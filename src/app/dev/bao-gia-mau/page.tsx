@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
-import { QuoteDocument } from '@/components/quote/QuoteDocument';
 import { LONG_SNAPSHOT, SAMPLE_SNAPSHOT } from '@/lib/quote/fixtures';
+import { DevQuote } from './DevQuote';
 
 export default async function Page({
   searchParams,
@@ -12,7 +12,7 @@ export default async function Page({
   const snapshot = mau === 'dai' ? LONG_SNAPSHOT : SAMPLE_SNAPSHOT;
   return (
     <div style={{ padding: 16, overflowX: 'auto' }}>
-      <QuoteDocument snapshot={snapshot} />
+      <DevQuote snapshot={snapshot} />
     </div>
   );
 }
