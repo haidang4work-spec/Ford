@@ -1,6 +1,6 @@
 import { createServerSupabase } from '@/lib/supabase/server';
 import { DEFAULT_FEE_LABELS } from '@/lib/quote/labels';
-import { FEE_KEYS, type FeeLabels } from '@/lib/quote/types';
+import { FEE_KEYS, type CategoryFees, type FeeLabels, type RegionFees } from '@/lib/quote/types';
 
 /** Số khách mới (leads.status = 'new'). RLS cho nhân viên đọc leads. */
 export async function countNewLeads(): Promise<number> {
@@ -63,5 +63,57 @@ export async function getSettings(): Promise<AdminSettings> {
     registrationServiceFee: Number(s.registration_service_fee ?? 6_000_000),
     physicalInsuranceRate: Number(s.physical_insurance_rate ?? 0.014),
     feeLabels,
+  };
+}
+
+export interface CategoryRow extends CategoryFees {
+  id: string | null;
+  name: string;
+  sortOrder: number;
+  needsReview: boolean;
+}
+
+export interface RegionRow extends RegionFees {
+  id: string | null;
+  name: string;
+  sortOrder: number;
+  active: boolean;
+  needsReview: boolean;
+}
+
+/** Bảng phí lăn bánh cho trang quản trị (RLS: nhân viên đọc được). Sắp theo sort_order rồi tên. */
+export async function getFeeTables(): Promise<{ categories: CategoryRow[]; regions: RegionRow[] }> {
+  const supabase = await createServerSupabase();
+  const [cats, regs] = await Promise.all([
+    supabase.from('vehicle_categories').select('*').order('sort_order').order('name'),
+    supabase.from('regions').select('*').order('sort_order').order('name'),
+  ]);
+  if (cats.error) throw new Error(`Không đọc được loại xe: ${cats.error.message}`);
+  if (regs.error) throw new Error(`Không đọc được tỉnh/thành: ${regs.error.message}`);
+  return {
+    categories: (cats.data ?? []).map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      sortOrder: Number(r.sort_order),
+      needsReview: Boolean(r.needs_review),
+      lptbMode: r.lptb_mode === 'fixed' ? 'fixed' : 'province',
+      lptbMultiplier: Number(r.lptb_multiplier),
+      lptbFixedRate: Number(r.lptb_fixed_rate),
+      lptbZeroNote: typeof r.lptb_zero_note === 'string' && r.lptb_zero_note ? r.lptb_zero_note : null,
+      plateClass: r.plate_class === 'other' ? 'other' : 'car',
+      civilInsuranceFee: Number(r.civil_insurance_fee),
+      inspectionFee: Number(r.inspection_fee),
+      roadFeeYear: Number(r.road_fee_year),
+    })),
+    regions: (regs.data ?? []).map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      sortOrder: Number(r.sort_order),
+      active: Boolean(r.active),
+      needsReview: Boolean(r.needs_review),
+      lptbRate: Number(r.lptb_rate),
+      plateFeeCar: Number(r.plate_fee_car),
+      plateFeeOther: Number(r.plate_fee_other),
+    })),
   };
 }
