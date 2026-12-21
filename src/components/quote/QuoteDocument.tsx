@@ -1,10 +1,17 @@
 import type { CSSProperties, ReactNode, Ref } from 'react';
 import { ImageWithFallback } from './ImageWithFallback';
-import { formatDateVi } from '@/lib/dates';
 import { formatVnd } from '@/lib/money';
 import type { QuoteSnapshot } from '@/lib/quote/snapshot';
-import { toUpperVi } from '@/lib/text';
-import { QUOTE_COLORS, quoteVisibility, splitGifts } from './theme';
+import {
+  QUOTE_COLORS,
+  quoteCarLine,
+  quoteConsultantLine,
+  quoteDealerLine,
+  quoteDocInfo,
+  quoteValidityLine,
+  quoteVisibility,
+  splitGifts,
+} from './theme';
 
 const B = `1px solid ${QUOTE_COLORS.border}`;
 const cell: CSSProperties = { border: B, padding: '4px 8px' };
@@ -48,10 +55,6 @@ export function QuoteDocument({
 }) {
   const vis = quoteVisibility(s);
   const { accessories, valued } = splitGifts(s.gifts);
-  const carLine = [
-    toUpperVi(`${s.car.modelName} ${s.car.variantName}`),
-    s.car.colorName ? ` – ${s.car.colorName}` : '',
-  ].join('');
   const hasImages = Boolean(s.dealer.logoUrl || s.car.imageUrl);
   const sideBySide = accessories.length > 0 && valued.length > 0;
 
@@ -70,7 +73,7 @@ export function QuoteDocument({
       }}
     >
       <div style={{ padding: '4px 8px', fontSize: 12 }}>
-        {s.number ? `Số: ${s.number} · ` : ''}Ngày lập: {formatDateVi(s.createdAt)}
+        {quoteDocInfo(s).join(' · ')}
       </div>
       <div
         style={{
@@ -88,7 +91,7 @@ export function QuoteDocument({
         Kính gửi: {s.greeting}
       </div>
       <div style={{ borderTop: B, padding: '4px 8px', fontWeight: 700 }}>
-        {carLine}
+        {quoteCarLine(s)}
       </div>
       <div style={{ display: 'flex', borderTop: B, height: hasImages ? 160 : undefined }}>
         <div
@@ -241,22 +244,9 @@ export function QuoteDocument({
       )}
 
       <div style={{ borderTop: B, padding: '6px 8px', fontSize: 13 }}>
-        <div style={{ fontWeight: 700 }}>
-          {[
-            s.consultant.title,
-            s.consultant.name,
-            s.consultant.phone ? `SĐT: ${s.consultant.phone}` : null,
-            s.consultant.zalo ? `Zalo: ${s.consultant.zalo}` : null,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </div>
-        <div>
-          {[s.dealer.name, s.dealer.address, s.dealer.hotline && `Hotline: ${s.dealer.hotline}`]
-            .filter(Boolean)
-            .join(' · ')}
-        </div>
-        <div>Báo giá có hiệu lực đến {formatDateVi(s.validUntil)}</div>
+        <div style={{ fontWeight: 700 }}>{quoteConsultantLine(s)}</div>
+        <div>{quoteDealerLine(s)}</div>
+        <div>{quoteValidityLine(s)}</div>
         {s.footerNote && <div style={{ whiteSpace: 'pre-wrap' }}>{s.footerNote}</div>}
       </div>
     </div>

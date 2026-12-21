@@ -8,11 +8,18 @@ import type {
   Workbook,
   Worksheet,
 } from 'exceljs';
-import { QUOTE_COLORS, quoteVisibility, splitGifts } from '@/components/quote/theme';
-import { formatDateVi } from '@/lib/dates';
+import {
+  QUOTE_COLORS,
+  quoteCarLine,
+  quoteConsultantLine,
+  quoteDealerLine,
+  quoteDocInfo,
+  quoteValidityLine,
+  quoteVisibility,
+  splitGifts,
+} from '@/components/quote/theme';
 import type { QuoteSnapshot } from '@/lib/quote/snapshot';
 import { FEE_KEYS } from '@/lib/quote/types';
-import { toUpperVi } from '@/lib/text';
 import { pngSize } from './png';
 
 const SHEET_NAME = 'Báo giá';
@@ -181,9 +188,7 @@ export async function buildQuoteWorkbook(
   height(1, 34);
 
   const greeting = `Kính gửi: ${s.greeting}`;
-  const docInfo = [s.number && `Số: ${s.number}`, `Ngày lập: ${formatDateVi(s.createdAt)}`]
-    .filter(Boolean)
-    .join('\n');
+  const docInfo = quoteDocInfo(s).join('\n');
   put(ws, 'A2', greeting, { bold: true });
   ws.mergeCells('A2:C2');
   put(ws, 'D2', docInfo, { size: 10, align: RIGHT });
@@ -197,10 +202,7 @@ export async function buildQuoteWorkbook(
     ),
   );
 
-  // Giống dòng tên xe của QuoteDocument.
-  const carLine =
-    toUpperVi(`${s.car.modelName} ${s.car.variantName}`) +
-    (s.car.colorName ? ` – ${s.car.colorName}` : '');
+  const carLine = quoteCarLine(s);
   put(ws, 'A3', carLine, { bold: true });
   ws.mergeCells('A3:D3');
   height(3, rowHeight(textLines(carLine, spanPx(0, 3), CAPS_CHAR_PX)));
@@ -306,22 +308,10 @@ export async function buildQuoteWorkbook(
   );
   if (vis.gifts) spacers.push(r++);
 
-  // Giống chân trang của QuoteDocument.
-  const consultant = [
-    s.consultant.title,
-    s.consultant.name,
-    s.consultant.phone && `SĐT: ${s.consultant.phone}`,
-    s.consultant.zalo && `Zalo: ${s.consultant.zalo}`,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  const dealer = [s.dealer.name, s.dealer.address, s.dealer.hotline && `Hotline: ${s.dealer.hotline}`]
-    .filter(Boolean)
-    .join(' · ');
   const footer: [string | null, boolean][] = [
-    [consultant, true],
-    [dealer, false],
-    [`Báo giá có hiệu lực đến ${formatDateVi(s.validUntil)}`, false],
+    [quoteConsultantLine(s), true],
+    [quoteDealerLine(s), false],
+    [quoteValidityLine(s), false],
     [s.footerNote, false],
   ];
   for (const [text, bold] of footer) {
