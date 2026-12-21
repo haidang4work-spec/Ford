@@ -3,6 +3,7 @@ import { DEFAULT_FEE_LABELS } from '@/lib/quote/labels';
 import { FEE_KEYS, type CategoryFees, type FeeLabels, type RegionFees } from '@/lib/quote/types';
 import { toModelForm, type ModelReview } from '@/lib/model-form';
 import type { BodyType, ModelForm } from '@/lib/model-schema';
+import type { GiftForm } from '@/lib/gift-schema';
 
 /** Số khách mới (leads.status = 'new'). RLS cho nhân viên đọc leads. */
 export async function countNewLeads(): Promise<number> {
@@ -227,4 +228,28 @@ export async function getModelFormOptions(): Promise<ModelFormOptions> {
       active: Boolean(g.active),
     })),
   };
+}
+
+/** Danh sách quà tặng kèm các dòng xe áp dụng, theo thứ tự hiển thị. */
+export async function listGiftsAdmin(): Promise<GiftForm[]> {
+  const supabase = await createServerSupabase();
+  const [gifts, links] = await Promise.all([
+    supabase.from('gift_items').select('id, name, kind, default_value, active').order('sort_order').order('name'),
+    supabase.from('gift_item_models').select('gift_item_id, model_id'),
+  ]);
+  if (gifts.error) throw new Error(`Không đọc được danh sách quà tặng: ${gifts.error.message}`);
+  if (links.error) throw new Error(`Không đọc được quà tặng theo xe: ${links.error.message}`);
+  const byGift = new Map<string, string[]>();
+  for (const l of links.data ?? []) {
+    const key = String(l.gift_item_id);
+    byGift.set(key, [...(byGift.get(key) ?? []), String(l.model_id)]);
+  }
+  return (gifts.data ?? []).map((g) => ({
+    id: String(g.id),
+    name: String(g.name),
+    kind: g.kind as GiftForm['kind'],
+    defaultValue: g.default_value === null ? null : Number(g.default_value),
+    active: Boolean(g.active),
+    modelIds: byGift.get(String(g.id)) ?? [],
+  }));
 }
