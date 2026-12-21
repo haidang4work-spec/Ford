@@ -1,0 +1,1 @@
+-- Dữ liệu mẫu ban đầu (cài đặt, nhóm phí, nơi đăng ký, dòng xe, quà tặng): bổ sung ở Task 6.
