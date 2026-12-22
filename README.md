@@ -324,11 +324,27 @@ npm run test:e2e     # Playwright; tự bật `npm run dev`. Các test e2e/full/
 > ⚠️ Lệnh này **XÓA toàn bộ tài khoản, báo giá và khách** của dự án Supabase đang khai trong `.env.local`.
 > Chỉ chạy với một dự án Supabase **riêng để thử**, đã chạy `supabase/setup.sql`. Không bao giờ chạy với dự án thật.
 
+`.env.local` trỏ tới dự án thử đó: các biến của `.env.example`, cộng thêm `E2E_DATABASE_URL`, là chuỗi kết nối Postgres của **chính dự án thử**:
+
+```
+Supabase (dự án thử) → Connect → chọn chuỗi kết nối dạng URI → copy
+  thay [YOUR-PASSWORD] bằng mật khẩu database của dự án thử
+.env.local:
+  E2E_DATABASE_URL=postgresql://postgres.<ref>:<mật-khẩu>@<host>:<cổng>/postgres
+```
+
+`E2E_DATABASE_URL` chỉ dùng cho lệnh test này. Không đặt biến này trên Netlify.
+
 ```bash
 E2E_FULL=1 E2E_ALLOW_WIPE=1 npm run test:e2e
 ```
 
-- `e2e/full/global-setup.ts` dọn dữ liệu trước khi chạy (giữ nguyên xe, phí, quà tặng, cài đặt). Thiếu một trong hai biến trên thì từ chối chạy.
+- `e2e/full/global-setup.ts` dọn dữ liệu trước khi chạy, trong một giao dịch SQL qua `E2E_DATABASE_URL` (`E2E_WIPE_SQL` trong `e2e/full/wipe.ts`). Giữ nguyên xe, phí, quà tặng, cài đặt. Lỗi ở bất kỳ bước nào thì rollback, không xóa gì.
+- Từ chối chạy, trước khi kết nối, khi:
+  - thiếu `E2E_FULL=1` hoặc `E2E_ALLOW_WIPE=1` trên dòng lệnh (đặt trong `.env.local` không có tác dụng);
+  - thiếu `E2E_DATABASE_URL`;
+  - `E2E_DATABASE_URL` không cùng dự án với `NEXT_PUBLIC_SUPABASE_URL` (`https://<ref>.supabase.co`): chuỗi kết nối phải có user `postgres.<ref>` hoặc host `db.<ref>.supabase.co`. Supabase chạy ở máy (`localhost`, `127.0.0.1`) thì bỏ qua so mã dự án, nhưng CSDL cũng phải ở máy.
+- Chạy lại nhiều lần trên cùng dự án thử được: mỗi lần đều dọn sạch tài khoản (kể cả quản trị cuối cùng), báo giá, khách và bộ đếm số báo giá.
 - `e2e/full/auth.spec.ts` chạy trước để tạo quản trị đầu tiên, các file còn lại chạy sau, tuần tự.
 
 **Sửa CSDL**
