@@ -411,4 +411,16 @@ describe('kho ảnh', () => {
       expect(await errorOf(c, "update storage.objects set bucket_id = 'khac'")).toMatch(RLS_VIOLATION);
       expect(await affected(c, "delete from storage.objects where bucket_id = 'media'")).toBe(2);
     }));
+
+  test('storage: media không giới hạn loại ảnh, admin tải được cả .jpg (Safari/iOS không xuất được WebP)', () =>
+    withClient(async (c) => {
+      expect(await rows(c, "select allowed_mime_types from storage.buckets where id = 'media'")).toEqual([
+        { allowed_mime_types: null },
+      ]);
+      const admin = await createStaff(c, 'admin');
+      await asUser(c, admin);
+      const UPLOAD = 'insert into storage.objects (bucket_id, name) values ($1, $2)';
+      expect(await affected(c, UPLOAD, ['media', 'models/a.jpg'])).toBe(1);
+      expect(await affected(c, UPLOAD, ['media', 'settings/logo.jpg'])).toBe(1);
+    }));
 });

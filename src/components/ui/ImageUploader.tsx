@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createBrowserSupabase } from '@/lib/supabase/browser';
-import { compressImage } from '@/lib/image/compress';
+import { compressedFileType, compressImage } from '@/lib/image/compress';
 import { Button } from './Button';
 
 interface Props {
@@ -54,9 +54,12 @@ export function ImageUploader({ folder, multiple = false, onUploaded, label, onB
     }
     try {
       const blob = await compressImage(file);
+      // WebP, hoặc JPEG khi trình duyệt (Safari/iOS) không xuất được WebP.
+      const type = compressedFileType(blob.type);
+      if (!type) throw new Error('Không nén được ảnh');
       const supabase = createBrowserSupabase();
-      const path = `${folder}/${crypto.randomUUID()}.webp`;
-      const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: 'image/webp' });
+      const path = `${folder}/${crypto.randomUUID()}.${type.ext}`;
+      const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: type.contentType });
       if (error) throw error;
       patch(key, { status: 'done' });
       return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
