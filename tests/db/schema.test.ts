@@ -263,6 +263,47 @@ describe('khách để lại thông tin', () => {
       expect(await q(c, 'select status from leads where id = $1', [untouched])).toBe('new');
     }));
 
+  test('sửa báo giá để gắn khách: khách mới chuyển sang quoted như lúc tạo; giữ khách cũ thì không đổi', () =>
+    withClient(async (c) => {
+      const staff = await createStaff(c, 'sales');
+      const status = (lead: string) => q<string>(c, 'select status from leads where id = $1', [lead]);
+      const attach = async (quote: string, lead: string | null) => {
+        // Qua phiên đăng nhập của tư vấn viên như action saveQuote (RLS áp dụng).
+        await asUser(c, staff);
+        await c.query('update quotes set lead_id = $2 where id = $1', [quote, lead]);
+        await asOwner(c);
+      };
+
+      for (const [before, after] of [
+        ['new', 'quoted'],
+        ['contacted', 'quoted'],
+        ['quoted', 'quoted'],
+        ['won', 'won'],
+        ['lost', 'lost'],
+      ]) {
+        const quote = (await insertQuote(c, staff)).id;
+        const lead = await insertLead(c, before);
+        await attach(quote, lead);
+        expect(await status(lead), before).toBe(after);
+      }
+
+      // Sửa lại báo giá vẫn gắn khách đó (lead_id có trong câu update nhưng không đổi): không đổi trạng thái
+      // khách đã được xử lý tay sau lần báo giá đầu.
+      const lead = await insertLead(c, 'new');
+      const quote = (await insertQuote(c, staff, { leadId: lead })).id;
+      expect(await status(lead)).toBe('quoted');
+      await c.query("update leads set status = 'contacted' where id = $1", [lead]);
+      await attach(quote, lead);
+      expect(await status(lead)).toBe('contacted');
+
+      // Bỏ gắn khách, hoặc sửa cột khác: không đụng tới khách nào.
+      const other = await insertLead(c, 'new');
+      await attach(quote, null);
+      expect(await status(lead)).toBe('contacted');
+      await c.query("update quotes set customer_name = 'Chị Lan' where id = $1", [quote]);
+      expect(await status(other)).toBe('new');
+    }));
+
   test('submit_lead: ok rồi duplicate trong 10 phút; SĐT sai thì raise', () =>
     withClient(async (c) => {
       const submit = 'select submit_lead($1, $2, $3, $4, $5, $6, $7)';

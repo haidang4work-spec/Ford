@@ -81,6 +81,8 @@ Supabase → Project Settings → API
 
 Nếu trang này không còn các khóa trên, hãy tìm theo tên `anon` và `service_role` trong phần cài đặt API của dự án.
 
+Dự án Supabase mới có thể hiện tên khóa kiểu mới: dán khóa `sb_publishable_…` vào `NEXT_PUBLIC_SUPABASE_ANON_KEY`, khóa `sb_secret_…` vào `SUPABASE_SERVICE_ROLE_KEY`. Khóa `sb_secret_…` cũng bí mật như khóa service_role.
+
 > ⚠️ **Khóa service_role là bí mật**: ai có khóa này có toàn quyền với dữ liệu.
 > Chỉ dán vào Netlify (Bước 4). Không gửi qua chat, email, Zalo. Không dán vào trình duyệt hay trang web nào khác.
 
@@ -108,7 +110,7 @@ Phần cài đặt build (**Build settings**) để nguyên. Netlify tự đọc
 | `NEXT_PUBLIC_SUPABASE_URL` | (1) Project URL ở Bước 3 |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | (2) khóa anon public |
 | `SUPABASE_SERVICE_ROLE_KEY` | (3) khóa service_role (bí mật) |
-| `NEXT_PUBLIC_SITE_URL` | **Bắt buộc.** Địa chỉ https cuối cùng của trang, **không có dấu `/` ở cuối**, ví dụ `https://ten-trang.netlify.app`. Dùng cho sơ đồ trang (sitemap), robots và các đường link. |
+| `NEXT_PUBLIC_SITE_URL` | **Bắt buộc.** Địa chỉ https cuối cùng của trang, **không có dấu `/` ở cuối**, ví dụ `https://ten-trang.netlify.app`. Dùng cho sơ đồ trang (sitemap) và robots, và làm địa chỉ gốc cho thẻ meta của trang (metadataBase). |
 | `RESEND_API_KEY`, `RESEND_FROM` | Không bắt buộc, xem Bước 8. |
 
 **4.3. Deploy**
@@ -213,7 +215,7 @@ GitHub → (repo) → Actions → Giữ Supabase thức (keep-alive) → Run wor
 
 Nếu repo để **công khai (public)**, GitHub sẽ tự tắt các workflow chạy theo lịch khi repo không có hoạt động gì trong 60 ngày. Khi đó vào tab **Actions**, chọn workflow này và bật lại (**Enable workflow**).
 
-### Bước 8. (Không bắt buộc) Resend: email báo khách, SMTP cho nút quên mật khẩu
+### Bước 8. (Không bắt buộc) Resend: email báo khách, SMTP riêng cho email của Supabase
 
 **8.1. Email báo khi có khách mới gửi form**
 

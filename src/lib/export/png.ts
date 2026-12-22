@@ -4,6 +4,9 @@ const TRANSPARENT_PNG =
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
+/** Giới hạn mỗi lần chụp (mặc định của html-to-image là 30 giây), như lúc tải ảnh cho Excel. */
+const CAPTURE_TIMEOUT_MS = 10_000;
+
 /** Kích thước thật (pixel) đọc từ đầu IHDR của file PNG. */
 export function pngSize(bytes: Uint8Array): { width: number; height: number } {
   const isPng =
@@ -24,6 +27,7 @@ export async function renderQuotePng(node: HTMLElement): Promise<Blob> {
     backgroundColor: '#ffffff',
     cacheBust: false,
     imagePlaceholder: TRANSPARENT_PNG,
+    timeout: CAPTURE_TIMEOUT_MS,
   };
   let blob: Blob | null;
   try {

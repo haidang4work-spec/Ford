@@ -351,6 +351,10 @@ function ModelFormBody({ data, options, notice, onNotice, sections }: BodyProps)
       <Dialog open={confirmDelete} onClose={() => !deleting && setConfirmDelete(false)} title="Xóa xe này?">
         <div className="flex flex-col gap-4">
           <p className="text-gray-700">Báo giá cũ vẫn giữ nguyên.</p>
+          <p className="text-gray-700">
+            Xóa xe thì các yêu cầu của khách đã chọn xe này sẽ mất thông tin xe. Nếu chỉ ngừng bán, nên ẩn khỏi trang web
+            (bỏ chọn &quot;Hiển thị trên trang web&quot; rồi Lưu) thay vì xóa.
+          </p>
           {deleteError && (
             <p role="alert" className="text-sm text-red-600">
               {deleteError}
