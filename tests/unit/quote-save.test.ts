@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'vitest';
+import type { StaffProfile } from '@/lib/auth';
 import { formatDateVi } from '@/lib/dates';
 import {
   finishQuoteSnapshot,
   INVALID_QUOTE,
   parseQuoteSave,
+  pinConsultant,
+  pinStoredIdentity,
   QUOTE_NOT_FOUND,
   quoteSaveErrorMessage,
   restampNew,
@@ -76,6 +79,12 @@ describe('quote-save', () => {
     });
   });
 
+  test('finishQuoteSnapshot: quà có trị giá mà để trống trị giá → lỗi, không lưu', () => {
+    const s = structuredClone(SAMPLE_SNAPSHOT);
+    s.gifts[3] = { ...s.gifts[3], value: null };
+    expect(finishQuoteSnapshot(s)).toEqual({ ok: false, error: 'Nhập trị giá cho quà Miễn phí 5 năm sạc pin' });
+  });
+
   test('restampNew: ngày lập và hạn hiệu lực theo giờ máy chủ, không theo đồng hồ điện thoại', () => {
     // Điện thoại chạy nhanh: đã sang 01/01/2027 (giờ VN), máy chủ còn 31/12/2026 23:59 (giờ VN).
     const client: QuoteSnapshot = {
@@ -100,6 +109,61 @@ describe('quote-save', () => {
     expect({ ...stamped, createdAt: client.createdAt, validUntil: client.validUntil }).toEqual(client);
     expect(stamped).not.toBe(client);
     expect(client).toEqual(before);
+  });
+
+  test('pinConsultant: tạo mới thì tư vấn viên là hồ sơ của người đang lưu, không tin client', () => {
+    const client: QuoteSnapshot = {
+      ...structuredClone(SAMPLE_SNAPSHOT),
+      consultant: { name: 'Người khác', phone: '0999999999', zalo: '0999999999', title: 'Giả mạo' },
+    };
+    const before = structuredClone(client);
+    const staff: StaffProfile = {
+      id: ID,
+      email: 'b@example.com',
+      fullName: 'Trần Thị B',
+      phone: '0912000111',
+      zalo: null,
+      title: null,
+      role: 'sales',
+      active: true,
+      lastRegionId: null,
+    };
+    const pinned = pinConsultant(client, staff);
+    expect(pinned.consultant).toEqual({ name: 'Trần Thị B', phone: '0912000111', zalo: null, title: null });
+    expect({ ...pinned, consultant: client.consultant }).toEqual(client);
+    expect(pinned).not.toBe(client);
+    expect(client).toEqual(before);
+  });
+
+  test('pinStoredIdentity: sửa báo giá giữ tư vấn viên, số, ngày lập và hạn hiệu lực đã lưu', () => {
+    const stored = structuredClone(SAMPLE_SNAPSHOT);
+    // Người sửa là tư vấn viên khác, máy chạy sai giờ và tự đặt số khác.
+    const client: QuoteSnapshot = {
+      ...structuredClone(SAMPLE_SNAPSHOT),
+      number: 'BG-2026-9999',
+      createdAt: '2027-03-01T00:00:00.000Z',
+      validUntil: '2027-03-08T00:00:00.000Z',
+      consultant: { name: 'Lê Văn C', phone: '0933000222', zalo: '0933000222', title: 'Trưởng nhóm' },
+      input: { ...SAMPLE_SNAPSHOT.input, deposit: 60_000_000 },
+    };
+    const before = structuredClone(client);
+    const storedBefore = structuredClone(stored);
+    const pinned = pinStoredIdentity(client, stored);
+    expect(pinned).toMatchObject({
+      number: 'BG-2026-0123',
+      createdAt: stored.createdAt,
+      validUntil: stored.validUntil,
+      consultant: { name: 'Nguyễn Văn A', phone: '0900000000', zalo: '0900000000', title: 'Tư vấn bán hàng' },
+    });
+    // Phần còn lại (giá, cọc, khách…) theo bản sửa.
+    expect(pinned.input.deposit).toBe(60_000_000);
+    const { number, createdAt, validUntil, consultant } = client;
+    expect({ ...pinned, number, createdAt, validUntil, consultant }).toEqual(client);
+    // Không sửa đầu vào, không dùng chung object tư vấn viên với bản đã lưu.
+    expect(pinned).not.toBe(client);
+    expect(pinned.consultant).not.toBe(stored.consultant);
+    expect(client).toEqual(before);
+    expect(stored).toEqual(storedBefore);
   });
 
   test('toQuoteRow: chỉ các cột được ghi, không có số/năm/người tạo/ngày tạo', () => {

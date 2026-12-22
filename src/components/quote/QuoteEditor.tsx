@@ -1,23 +1,26 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useReducer, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useMemo, useReducer, useRef, useState, useTransition, type ReactNode } from 'react';
 import { saveQuote } from '@/app/admin/(panel)/bao-gia/actions';
 import { Button } from '@/components/ui/Button';
 import { Combobox } from '@/components/ui/Combobox';
 import { Input } from '@/components/ui/Input';
 import { MoneyInput, PercentInput } from '@/components/ui/MoneyInput';
 import { Select } from '@/components/ui/Select';
+import { useLeaveGuard } from '@/components/ui/useLeaveGuard';
 import { callAction } from '@/lib/call-action';
 import type { LeadOption } from '@/lib/data/admin';
 import { formatVnd } from '@/lib/money';
-import { computeQuote, validateQuoteInput } from '@/lib/quote/calc';
+import { computeQuote, validateGifts, validateQuoteInput } from '@/lib/quote/calc';
 import type { QuoteSnapshot } from '@/lib/quote/snapshot';
 import type { FeeLine } from '@/lib/quote/types';
 import {
   createEditorReducer,
+  documentFields,
   findCatalogCar,
   initialEditorState,
+  toGiftLines,
   toQuoteInput,
   toSnapshot,
   type EditorAction,
@@ -35,6 +38,8 @@ export interface QuoteEditorProps {
 }
 
 type Dispatch = (a: EditorAction) => void;
+
+const LEAVE_WARNING = 'Báo giá chưa lưu. Rời trang?';
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -62,31 +67,25 @@ export function QuoteEditor({ catalog, consultant, leads, initial, quoteId }: Qu
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const from = initial.from;
-  const existing = useMemo(
-    () => (from?.mode === 'edit' ? { number: from.snapshot.number, createdAt: from.snapshot.createdAt } : undefined),
-    [from],
-  );
-  const { labels, defaultGreeting } = catalog.settings;
+  // Sửa báo giá: bản đã lưu giữ nguyên tư vấn viên, số, ngày, hạn hiệu lực và phần "giấy" (tiêu đề,
+  // nhãn phí, đại lý, ghi chú). Chỉ giá và phí đổi, qua nút "Lấy giá hiện tại".
+  const stored = from?.mode === 'edit' ? from.snapshot : undefined;
+  const { labels, defaultGreeting } = useMemo(() => documentFields(catalog, stored), [catalog, stored]);
   const input = useMemo(() => toQuoteInput(state), [state]);
   const computation = useMemo(() => (input ? computeQuote(input, labels) : null), [input, labels]);
-  const errors = useMemo(() => (input ? validateQuoteInput(input) : []), [input]);
+  const errors = useMemo(
+    () => (input ? [...validateQuoteInput(input), ...validateGifts(toGiftLines(state))] : []),
+    [input, state],
+  );
   const preview = useMemo(
-    () => (previewOpen ? toSnapshot(state, catalog, consultant, previewNow, existing) : null),
-    [previewOpen, state, catalog, consultant, previewNow, existing],
+    () => (previewOpen ? toSnapshot(state, catalog, consultant, previewNow, stored) : null),
+    [previewOpen, state, catalog, consultant, previewNow, stored],
   );
   const leadOptions = useMemo(() => leads.map((l) => ({ id: l.id, label: `${l.fullName} – ${l.phone}` })), [leads]);
   const locked = saving || saved;
   const canSave = input !== null && errors.length === 0 && !locked;
 
-  useEffect(() => {
-    if (!state.dirty) return;
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [state.dirty]);
+  const releaseLeaveGuard = useLeaveGuard(state.dirty, LEAVE_WARNING);
 
   const edit: Dispatch = (a) => {
     setSaveError(null);
@@ -95,7 +94,7 @@ export function QuoteEditor({ catalog, consultant, leads, initial, quoteId }: Qu
 
   function save() {
     if (!canSave || !state.region) return;
-    const snapshot = toSnapshot(state, catalog, consultant, new Date(), existing);
+    const snapshot = toSnapshot(state, catalog, consultant, new Date(), stored);
     if (!snapshot) return;
     const payload = { id: quoteId, leadId: state.customer.leadId, regionId: state.region.id, snapshot };
     setSaveError(null);
@@ -107,7 +106,10 @@ export function QuoteEditor({ catalog, consultant, leads, initial, quoteId }: Qu
       }
       setSaved(true);
       dispatch({ type: 'markSaved' });
-      router.push(`/admin/bao-gia/${res.data.id}`);
+      // Đã lưu: thôi cảnh báo rời trang trước khi chuyển sang trang xem báo giá.
+      const url = `/admin/bao-gia/${res.data.id}`;
+      if (releaseLeaveGuard()) router.replace(url);
+      else router.push(url);
     });
   }
 
@@ -119,7 +121,7 @@ export function QuoteEditor({ catalog, consultant, leads, initial, quoteId }: Qu
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h1 className="text-2xl font-bold text-gray-900">{quoteId ? 'Sửa báo giá' : 'Tạo báo giá'}</h1>
-        {existing?.number && <span className="text-lg font-semibold text-ford">{existing.number}</span>}
+        {stored?.number && <span className="text-lg font-semibold text-ford">{stored.number}</span>}
         {from?.mode === 'duplicate' && from.snapshot.number && (
           <span className="text-sm text-gray-600">Nhân bản từ {from.snapshot.number}</span>
         )}

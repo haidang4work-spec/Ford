@@ -50,10 +50,19 @@ test('Mach-E, biển số 14.000.000: thanh đáy hiện giá lăn bánh của m
 
 test('Lưu: được số BG-<năm>-0001 và chuyển sang trang xem trước', async ({ page }) => {
   await machEQuote(page);
+  const asked: string[] = [];
+  page.on('dialog', (d) => {
+    asked.push(d.message());
+    void d.dismiss();
+  });
   await page.getByRole('button', { name: 'Lưu & xem trước' }).click();
   await expect(page).toHaveURL(/\/admin\/bao-gia\/[0-9a-f-]{36}$/);
   const number = `BG-${vnYear(new Date().toISOString())}-0001`;
   await expect(page.getByText(number).first()).toBeVisible();
+  // Lưu xong không bị hỏi "rời trang"; Quay lại một lần là về trang tạo báo giá.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/admin\/bao-gia\/moi$/);
+  expect(asked).toEqual([]);
 });
 
 test('giảm giá 3ty: khóa nút Lưu và báo lỗi', async ({ page }) => {
@@ -84,4 +93,32 @@ test('Nhân bản: mở trang tạo với xe đã điền sẵn', async ({ page 
   await expect(page).toHaveURL(/\/admin\/bao-gia\/moi\?from=/);
   await expect(page.getByLabel('Xe', { exact: true })).toHaveValue(/.+/);
   await expect(page.getByLabel('Xe', { exact: true }).locator('option:checked')).toHaveText('Mustang Mach-E');
+});
+
+test('chưa lưu mà bấm link trong trang hoặc nút Quay lại: hỏi trước, chọn ở lại thì giữ nguyên báo giá', async ({ page }) => {
+  await machEQuote(page);
+  const WARNING = 'Báo giá chưa lưu. Rời trang?';
+  const asked: string[] = [];
+  let leave = false;
+  page.on('dialog', (d) => {
+    asked.push(d.message());
+    void (leave ? d.accept() : d.dismiss());
+  });
+  const stillEditing = async () => {
+    await expect(page).toHaveURL(/\/admin\/bao-gia\/moi$/);
+    await expect(page.getByLabel('Giảm giá')).toHaveValue('900.000.000');
+  };
+
+  await page.getByRole('link', { name: 'Báo giá', exact: true }).click();
+  await expect.poll(() => asked).toEqual([WARNING]);
+  await stillEditing();
+
+  await page.goBack();
+  await expect.poll(() => asked).toEqual([WARNING, WARNING]);
+  await stillEditing();
+
+  leave = true;
+  await page.getByRole('link', { name: 'Báo giá', exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/bao-gia$/);
+  expect(asked).toEqual([WARNING, WARNING, WARNING]);
 });

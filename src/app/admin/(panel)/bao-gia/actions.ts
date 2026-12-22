@@ -6,11 +6,13 @@ import { z } from 'zod';
 import type { ActionResult } from '@/lib/action-result';
 import { requireStaff } from '@/lib/auth';
 import type { QuoteSnapshot } from '@/lib/quote/snapshot';
-import { getSettings } from '@/lib/data/admin';
+import { getQuote, getSettings, type StoredQuote } from '@/lib/data/admin';
 import {
   finishQuoteSnapshot,
   GENERIC_SAVE_ERROR,
   parseQuoteSave,
+  pinConsultant,
+  pinStoredIdentity,
   QUOTE_NOT_FOUND,
   quoteSaveErrorMessage,
   restampNew,
@@ -20,8 +22,9 @@ import { createServerSupabase } from '@/lib/supabase/server';
 
 /**
  * Lưu báo giá (tạo mới khi id = null). Máy chủ tính lại mọi dòng phí và tổng từ bản chụp; báo giá
- * mới lấy ngày lập theo giờ máy chủ. Số, năm, ngày tạo, người tạo do trigger của CSDL gán (tạo mới)
- * và giữ nguyên (sửa).
+ * mới lấy ngày lập theo giờ máy chủ và tư vấn viên là người đang lưu. Sửa báo giá giữ tư vấn viên,
+ * số, ngày lập, hạn hiệu lực của bản đã lưu. Số, năm, ngày tạo, người tạo (các cột) do trigger của
+ * CSDL gán (tạo mới) và giữ nguyên (sửa).
  */
 export async function saveQuote(p: {
   id: string | null;
@@ -35,7 +38,7 @@ export async function saveQuote(p: {
   const { id, leadId } = parsed.data;
 
   // Báo giá mới: ngày lập và hạn hiệu lực theo giờ máy chủ, như số báo giá (trigger không cho
-  // người đăng nhập tự đặt created_at). Sửa báo giá: giữ nguyên như bản chụp gửi lên.
+  // người đăng nhập tự đặt created_at). Sửa báo giá: lấy lại từ bản đã lưu, không theo client.
   let stamped = parsed.data.snapshot;
   if (id === null) {
     let validityDays: number;
@@ -45,7 +48,17 @@ export async function saveQuote(p: {
       console.error(e);
       return { ok: false, error: GENERIC_SAVE_ERROR };
     }
-    stamped = restampNew(stamped, new Date(), validityDays);
+    stamped = pinConsultant(restampNew(stamped, new Date(), validityDays), staff);
+  } else {
+    let stored: StoredQuote | null;
+    try {
+      stored = await getQuote(id);
+    } catch (e) {
+      console.error(e);
+      return { ok: false, error: GENERIC_SAVE_ERROR };
+    }
+    if (!stored) return { ok: false, error: QUOTE_NOT_FOUND };
+    stamped = pinStoredIdentity(stamped, stored.snapshot);
   }
   const finished = finishQuoteSnapshot(stamped);
   if (!finished.ok) return finished;

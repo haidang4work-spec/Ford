@@ -33,7 +33,7 @@ export async function updateProfileAction(
   if (parsed.data.zalo && !zalo) return { ok: false, error: 'Số Zalo không hợp lệ' };
 
   const supabase = await createServerSupabase();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('profiles')
     .update({
       full_name: parsed.data.fullName,
@@ -41,8 +41,13 @@ export async function updateProfileAction(
       zalo,
       title: parsed.data.title || null,
     })
-    .eq('id', staff.id);
+    .eq('id', staff.id)
+    .select('id');
   if (error) return { ok: false, error: 'Không lưu được hồ sơ. Thử lại sau.' };
+  // RLS không cho sửa (ví dụ tài khoản vừa bị khóa) thì không báo lỗi mà chỉ không sửa hàng nào.
+  if (!data || data.length === 0) {
+    return { ok: false, error: 'Không lưu được hồ sơ: không tìm thấy hồ sơ hoặc tài khoản đã bị khóa.' };
+  }
 
   revalidatePath('/admin/ho-so');
   return { ok: true, data: null };

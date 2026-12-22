@@ -1,14 +1,16 @@
 import { describe, expect, test } from 'vitest';
 import {
   createEditorReducer,
+  documentFields,
   initialEditorState,
+  toGiftLines,
   toQuoteInput,
   toSnapshot,
   type EditorAction,
   type EditorCatalog,
   type EditorState,
 } from '@/components/quote/editor-state';
-import { computeQuote } from '@/lib/quote/calc';
+import { computeQuote, validateGifts } from '@/lib/quote/calc';
 import { DEFAULT_FEE_LABELS } from '@/lib/quote/labels';
 import { buildSnapshot, type QuoteSnapshot } from '@/lib/quote/snapshot';
 import type { CategoryFees } from '@/lib/quote/types';
@@ -119,6 +121,23 @@ const totals = (s: EditorState) => computeQuote(toQuoteInput(s)!, DEFAULT_FEE_LA
 const lines = (s: EditorState) => computeQuote(toQuoteInput(s)!, DEFAULT_FEE_LABELS).lines;
 const line = (s: EditorState, key: string) => lines(s).find((l) => l.key === key)!;
 const checkedGifts = (s: EditorState) => s.gifts.filter((g) => g.checked).map((g) => g.name);
+
+/** Cài đặt đã đổi sau khi lưu báo giá cũ; người sửa là tư vấn viên khác. */
+const changed: EditorCatalog = {
+  ...catalog,
+  settings: {
+    ...catalog.settings,
+    title: 'BÁO GIÁ XE',
+    labels: { ...DEFAULT_FEE_LABELS, plate: { label: 'Biển số xe', document: 'Cấp biển' } },
+    validityDays: 3,
+    defaultGreeting: 'ANH/CHỊ',
+    footerNote: 'Ghi chú mới',
+    dealer: { ...catalog.settings.dealer, hotline: '1900 9999' },
+  },
+};
+const editor: QuoteSnapshot['consultant'] = { name: 'Lê Văn C', phone: '0933000222', zalo: null, title: null };
+const reduceChanged = createEditorReducer(changed);
+const runChanged = (s: EditorState, ...actions: EditorAction[]) => actions.reduce(reduceChanged, s);
 
 /** Mẫu Mach-E của chủ dự án: Premium, HCM (biển 14tr), cọc 50tr. */
 function machE(): EditorState {
@@ -310,7 +329,7 @@ describe('editor-state', () => {
       field: 'deposit',
       value: 60_000_000,
     });
-    const next = toSnapshot(s, catalog, consultant, NOW, { number: snap.number, createdAt: snap.createdAt })!;
+    const next = toSnapshot(s, catalog, consultant, NOW, snap)!;
     expect(next.number).toBe('BG-2026-0042');
     expect(next.createdAt).toBe('2026-11-02T02:00:00.000Z');
     expect(next.validUntil).toBe('2026-11-09T02:00:00.000Z');
@@ -333,6 +352,91 @@ describe('editor-state', () => {
       { name: 'Bao da tay lái', kind: 'accessory', value: null },
       { name: 'Miễn phí 5 năm sạc pin', kind: 'valued', value: 50_000_000 },
     ]);
+  });
+
+  test('sửa báo giá: giữ tư vấn viên, tiêu đề, nhãn phí, đại lý, ghi chú, hạn hiệu lực đã lưu dù Cài đặt đã đổi', () => {
+    const snap: QuoteSnapshot = { ...oldSnapshot(), footerNote: 'Ghi chú cũ' };
+    const stored = structuredClone(snap);
+    const s = initialEditorState(changed, { from: { snapshot: snap, mode: 'edit', leadId: null } });
+    const kept = {
+      number: 'BG-2026-0042',
+      createdAt: snap.createdAt,
+      validUntil: snap.validUntil,
+      title: 'THƯ BÁO GIÁ',
+      labels: DEFAULT_FEE_LABELS,
+      dealer: catalog.settings.dealer,
+      footerNote: 'Ghi chú cũ',
+      consultant,
+    };
+
+    const deposit = toSnapshot(runChanged(s, { type: 'setMoney', field: 'deposit', value: 60_000_000 }), changed, editor, NOW, snap)!;
+    expect(deposit).toMatchObject({ ...kept, greeting: 'ANH MINH' });
+    expect(deposit.validUntil).toBe('2026-11-09T02:00:00.000Z');
+    expect(deposit.lines.find((l) => l.key === 'plate')?.label).toBe(DEFAULT_FEE_LABELS.plate.label);
+    expect(deposit.totals.deposit).toBe(60_000_000);
+
+    // "Lấy giá hiện tại" chỉ đổi giá và phí, phần còn lại của bản báo giá giữ nguyên.
+    const fresh = toSnapshot(runChanged(s, { type: 'refreshPrices' }), changed, editor, NOW, snap)!;
+    expect(fresh).toMatchObject(kept);
+    expect(fresh.input.listPrice).toBe(2_599_000_000);
+    expect(fresh.input.fees.registrationServiceFee).toBe(6_000_000);
+
+    expect(documentFields(changed, snap)).toEqual({
+      title: 'THƯ BÁO GIÁ',
+      labels: DEFAULT_FEE_LABELS,
+      dealer: catalog.settings.dealer,
+      footerNote: 'Ghi chú cũ',
+      defaultGreeting: 'ANH/CHỊ',
+    });
+    // Không dùng chung object với bản đã lưu.
+    deposit.labels.plate.label = 'x';
+    deposit.dealer.name = 'x';
+    deposit.consultant.name = 'x';
+    expect(snap).toEqual(stored);
+  });
+
+  test('sửa báo giá chưa có tên khách: lời chào mặc định của bản đã lưu; gõ tên thì chào theo tên', () => {
+    const snap: QuoteSnapshot = { ...oldSnapshot(), customer: { name: null, phone: null }, greeting: 'QUÝ KHÁCH HÀNG' };
+    const s = initialEditorState(changed, { from: { snapshot: snap, mode: 'edit', leadId: null } });
+    expect(documentFields(changed, snap).defaultGreeting).toBe('QUÝ KHÁCH HÀNG');
+    expect(toSnapshot(s, changed, editor, NOW, snap)?.greeting).toBe('QUÝ KHÁCH HÀNG');
+    const named = runChanged(s, { type: 'setCustomer', leadId: null, name: 'Chị Lan', phone: '' });
+    expect(toSnapshot(named, changed, editor, NOW, snap)?.greeting).toBe('CHỊ LAN');
+  });
+
+  test('nhân bản và tạo mới: theo Cài đặt hiện tại và người đang tạo', () => {
+    const snap = oldSnapshot();
+    const dup = initialEditorState(changed, { from: { snapshot: snap, mode: 'duplicate', leadId: null } });
+    const fresh = run(initialEditorState(changed, {}), { type: 'selectModel', modelId: RANGER }, { type: 'selectRegion', regionId: HN });
+    for (const s of [dup, fresh]) {
+      expect(toSnapshot(s, changed, editor, NOW)).toMatchObject({
+        number: null,
+        createdAt: NOW.toISOString(),
+        validUntil: '2026-12-24T03:00:00.000Z',
+        title: 'BÁO GIÁ XE',
+        labels: changed.settings.labels,
+        dealer: changed.settings.dealer,
+        footerNote: 'Ghi chú mới',
+        consultant: editor,
+        greeting: 'ANH/CHỊ',
+      });
+    }
+    expect(documentFields(changed)).toEqual({
+      title: 'BÁO GIÁ XE',
+      labels: changed.settings.labels,
+      dealer: changed.settings.dealer,
+      footerNote: 'Ghi chú mới',
+      defaultGreeting: 'ANH/CHỊ',
+    });
+  });
+
+  test('quà có trị giá để trống trị giá: lỗi để khóa nút Lưu; bỏ tick thì hết lỗi', () => {
+    const charge = machE().gifts.find((g) => g.giftId === G_CHARGE)!.key;
+    const empty = run(machE(), { type: 'setGiftValue', key: charge, value: null });
+    expect(toGiftLines(empty)).toContainEqual({ name: 'Miễn phí 5 năm sạc pin', kind: 'valued', value: null });
+    expect(validateGifts(toGiftLines(empty))).toEqual(['Nhập trị giá cho quà Miễn phí 5 năm sạc pin']);
+    expect(validateGifts(toGiftLines(run(empty, { type: 'toggleGift', key: charge })))).toEqual([]);
+    expect(validateGifts(toGiftLines(machE()))).toEqual([]);
   });
 
   test('mọi action trừ markSaved đặt dirty=true', () => {

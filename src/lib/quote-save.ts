@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { ActionResult } from '@/lib/action-result';
-import { validateQuoteInput } from '@/lib/quote/calc';
+import type { StaffProfile } from '@/lib/auth';
+import { validateGifts, validateQuoteInput } from '@/lib/quote/calc';
 import { quoteSnapshotSchema } from '@/lib/quote/schema';
 import { quoteValidUntil, recomputeSnapshot, type QuoteSnapshot } from '@/lib/quote/snapshot';
 
@@ -39,10 +40,32 @@ export function restampNew(snapshot: QuoteSnapshot, now: Date, validityDays: num
   return { ...snapshot, createdAt, validUntil: quoteValidUntil(createdAt, validityDays) };
 }
 
-/** Bước cuối: tính lại từng dòng phí và tổng (không tin số client gửi), rồi kiểm tra số tiền. */
+/** Báo giá mới: tư vấn viên là hồ sơ của người đang lưu, không lấy theo client gửi. Trả object mới. */
+export function pinConsultant(
+  snapshot: QuoteSnapshot,
+  staff: Pick<StaffProfile, 'fullName' | 'phone' | 'zalo' | 'title'>,
+): QuoteSnapshot {
+  return { ...snapshot, consultant: { name: staff.fullName, phone: staff.phone, zalo: staff.zalo, title: staff.title } };
+}
+
+/**
+ * Sửa báo giá: giữ tư vấn viên, số, ngày lập và hạn hiệu lực của bản đã lưu, dù ai sửa và client gửi
+ * gì. Trả object mới, không sửa đầu vào.
+ */
+export function pinStoredIdentity(snapshot: QuoteSnapshot, stored: QuoteSnapshot): QuoteSnapshot {
+  return {
+    ...snapshot,
+    consultant: { ...stored.consultant },
+    createdAt: stored.createdAt,
+    validUntil: stored.validUntil,
+    number: stored.number,
+  };
+}
+
+/** Bước cuối: tính lại từng dòng phí và tổng (không tin số client gửi), rồi kiểm tra số tiền và quà. */
 export function finishQuoteSnapshot(s: QuoteSnapshot): ActionResult<QuoteSnapshot> {
   const snapshot = recomputeSnapshot(s);
-  const errors = validateQuoteInput(snapshot.input);
+  const errors = [...validateQuoteInput(snapshot.input), ...validateGifts(snapshot.gifts)];
   if (errors.length > 0) return { ok: false, error: errors[0] };
   return { ok: true, data: snapshot };
 }

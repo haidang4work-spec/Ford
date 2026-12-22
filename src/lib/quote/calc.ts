@@ -4,6 +4,7 @@ import {
   type FeeKey,
   type FeeLabels,
   type FeeLine,
+  type GiftLine,
   type QuoteComputation,
   type QuoteInput,
 } from './types';
@@ -80,5 +81,17 @@ export function validateQuoteInput(input: QuoteInput): string[] {
 
   const { totals } = computeQuote(input, DEFAULT_LABELS_FOR_VALIDATION);
   if (input.deposit > totals.onRoad) errors.add('Tiền cọc không được lớn hơn giá lăn bánh');
+  return [...errors];
+}
+
+/**
+ * Quà "có trị giá" phải có trị giá lớn hơn 0 (để trống thì bản báo giá in "TRỊ GIÁ 0"). Dùng chung
+ * cho màn hình báo giá và máy chủ. Trả thông báo lỗi tiếng Việt (không trùng); rỗng nghĩa là hợp lệ.
+ */
+export function validateGifts(gifts: readonly GiftLine[]): string[] {
+  const errors = new Set<string>();
+  for (const g of gifts) {
+    if (g.kind === 'valued' && (g.value === null || g.value <= 0)) errors.add(`Nhập trị giá cho quà ${g.name}`);
+  }
   return [...errors];
 }

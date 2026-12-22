@@ -4,6 +4,7 @@ import {
   autoFeeAmounts,
   computeQuote,
   registrationTaxBasisPoints,
+  validateGifts,
   validateQuoteInput,
 } from '@/lib/quote/calc';
 import { SAMPLE_MACH_E_INPUT } from '@/lib/quote/fixtures';
@@ -147,5 +148,25 @@ describe('validateQuoteInput', () => {
   });
   test('cọc âm', () => {
     expect(validateQuoteInput({ ...S, deposit: -1 })).toContain('Tiền cọc không được âm');
+  });
+});
+
+describe('validateGifts', () => {
+  test('quà có trị giá phải nhập trị giá (để trống thì báo giá in "TRỊ GIÁ 0")', () => {
+    expect(
+      validateGifts([
+        { name: 'Bao da tay lái', kind: 'accessory', value: null },
+        { name: 'Miễn phí 5 năm sạc pin', kind: 'valued', value: 50_000_000 },
+      ]),
+    ).toEqual([]);
+    expect(validateGifts([])).toEqual([]);
+    expect(
+      validateGifts([
+        { name: 'Miễn phí 5 năm sạc pin', kind: 'valued', value: null },
+        { name: 'Thảm sàn', kind: 'valued', value: 0 },
+        { name: 'Bao da tay lái', kind: 'accessory', value: null },
+        { name: 'Miễn phí 5 năm sạc pin', kind: 'valued', value: null },
+      ]),
+    ).toEqual(['Nhập trị giá cho quà Miễn phí 5 năm sạc pin', 'Nhập trị giá cho quà Thảm sàn']);
   });
 });

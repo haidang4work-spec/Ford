@@ -14,7 +14,8 @@ export default async function EditQuotePage({ params }: { params: Promise<{ id: 
   return (
     <QuoteEditor
       catalog={catalog}
-      consultant={{ name: staff.fullName, phone: staff.phone, zalo: staff.zalo, title: staff.title }}
+      // Sửa báo giá giữ tư vấn viên đã lưu, không đổi sang người đang sửa.
+      consultant={quote.snapshot.consultant}
       leads={leads}
       initial={{
         defaultRegionId: staff.lastRegionId,

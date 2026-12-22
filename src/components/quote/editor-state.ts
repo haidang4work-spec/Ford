@@ -374,34 +374,78 @@ export function toQuoteInput(s: EditorState): QuoteInput | null {
   return { listPrice: s.listPrice, discount: s.discount, deposit: s.deposit, fees, overrides };
 }
 
-/** Bản chụp để xem trước và lưu. Sửa báo giá: giữ số và ngày tạo cũ; tạo mới: số do CSDL cấp. */
+export interface DocumentFields {
+  title: string;
+  labels: FeeLabels;
+  dealer: QuoteSnapshot['dealer'];
+  footerNote: string | null;
+  /** Lời chào khi không có tên khách. */
+  defaultGreeting: string;
+}
+
+/**
+ * Phần "giấy" của bản báo giá (ngoài giá, phí, khách, xe, quà). Tạo mới và nhân bản: theo Cài đặt hiện
+ * tại. Sửa (`stored` = bản đã lưu): giữ như bản đã lưu; lời chào mặc định chỉ biết được khi bản đã lưu
+ * không có tên khách, còn không thì theo Cài đặt.
+ */
+export function documentFields(catalog: EditorCatalog, stored?: QuoteSnapshot): DocumentFields {
+  const { settings } = catalog;
+  if (!stored) {
+    return {
+      title: settings.title,
+      labels: settings.labels,
+      dealer: settings.dealer,
+      footerNote: settings.footerNote,
+      defaultGreeting: settings.defaultGreeting,
+    };
+  }
+  return {
+    title: stored.title,
+    labels: stored.labels,
+    dealer: stored.dealer,
+    footerNote: stored.footerNote,
+    defaultGreeting: stored.customer.name?.trim() ? settings.defaultGreeting : stored.greeting,
+  };
+}
+
+/** Quà đã tick, theo thứ tự, như sẽ in trên báo giá. */
+export function toGiftLines(s: EditorState): GiftLine[] {
+  return s.gifts
+    .filter((g) => g.checked)
+    .map((g) => ({ name: g.name, kind: g.kind, value: g.kind === 'valued' ? g.value : null }));
+}
+
+/**
+ * Bản chụp để xem trước và lưu. Tạo mới/nhân bản: số do CSDL cấp, tư vấn viên là `consultant`, phần
+ * còn lại theo Cài đặt. Sửa (`stored` = bản đã lưu): giữ số, ngày lập, hạn hiệu lực, tư vấn viên và
+ * phần "giấy" của bản đã lưu; chỉ giá, phí, khách, xe, quà theo state.
+ */
 export function toSnapshot(
   s: EditorState,
   catalog: EditorCatalog,
   consultant: QuoteSnapshot['consultant'],
   now: Date,
-  existing?: { number: string | null; createdAt: string },
+  stored?: QuoteSnapshot,
 ): QuoteSnapshot | null {
   const input = toQuoteInput(s);
   if (!input || !s.car || !s.region) return null;
-  const { settings } = catalog;
-  return buildSnapshot({
-    title: settings.title,
+  const doc = documentFields(catalog, stored);
+  const snapshot = buildSnapshot({
+    title: doc.title,
     customer: { name: s.customer.name.trim() || null, phone: s.customer.phone.trim() || null },
     car: { ...s.car },
     region: { ...s.region },
     input,
-    labels: structuredClone(settings.labels),
-    gifts: s.gifts
-      .filter((g) => g.checked)
-      .map((g) => ({ name: g.name, kind: g.kind, value: g.kind === 'valued' ? g.value : null })),
-    consultant: { ...consultant },
-    dealer: { ...settings.dealer },
-    footerNote: settings.footerNote,
+    labels: structuredClone(doc.labels),
+    gifts: toGiftLines(s),
+    consultant: { ...(stored?.consultant ?? consultant) },
+    dealer: { ...doc.dealer },
+    footerNote: doc.footerNote,
     now,
-    validityDays: settings.validityDays,
-    defaultGreeting: settings.defaultGreeting,
-    number: existing?.number ?? null,
-    createdAt: existing?.createdAt,
+    validityDays: catalog.settings.validityDays,
+    defaultGreeting: doc.defaultGreeting,
+    number: stored?.number ?? null,
+    createdAt: stored?.createdAt,
   });
+  return stored ? { ...snapshot, validUntil: stored.validUntil } : snapshot;
 }
