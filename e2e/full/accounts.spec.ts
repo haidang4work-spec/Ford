@@ -16,7 +16,7 @@ test('quản trị tạo tư vấn viên; tư vấn viên không thấy mục d�
   await page.locator('#acc-role').selectOption('sales');
   await page.getByRole('button', { name: 'Tạo tài khoản' }).click();
   await expect(page.getByText('Đã tạo tài khoản')).toBeVisible();
-  await expect(page.getByText(SALES.email)).toBeVisible();
+  await expect(page.getByText(SALES.email, { exact: true })).toBeVisible();
 
   // Phiên mới, đăng nhập bằng tài khoản vừa tạo.
   const context = await browser.newContext();
@@ -40,7 +40,7 @@ test('quản trị duy nhất tự khóa mình bị từ chối', async ({ page 
   await loginAsAdmin(page);
   await page.goto('/admin/tai-khoan');
   const me = page.getByRole('listitem').filter({ hasText: '(Bạn)' });
-  await expect(me.getByText(ADMIN.email)).toBeVisible();
+  await expect(me.getByText(ADMIN.email, { exact: true })).toBeVisible();
   await me.getByRole('button', { name: 'Khóa', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Khóa', exact: true }).click();
   await expect(me.getByText('Phải còn ít nhất một quản trị đang hoạt động')).toBeVisible();

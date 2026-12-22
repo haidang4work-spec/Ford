@@ -236,7 +236,8 @@ function AccountCard({ account, isSelf }: { account: AccountRow; isSelf: boolean
         </p>
       )}
 
-      <Dialog open={confirmLock} onClose={() => setConfirmLock(false)} title="Khóa tài khoản này?">
+      {confirmLock && (
+      <Dialog open onClose={() => setConfirmLock(false)} title="Khóa tài khoản này?">
         <p className="mb-4 text-base text-gray-700">Người này sẽ không đăng nhập được nữa. Báo giá đã tạo vẫn giữ nguyên.</p>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={() => setConfirmLock(false)} className="flex-1">
@@ -247,7 +248,8 @@ function AccountCard({ account, isSelf }: { account: AccountRow; isSelf: boolean
           </Button>
         </div>
       </Dialog>
-      <ResetPasswordDialog account={account} open={resetOpen} onClose={() => setResetOpen(false)} />
+      )}
+      {resetOpen && <ResetPasswordDialog account={account} open onClose={() => setResetOpen(false)} />}
     </li>
   );
 }

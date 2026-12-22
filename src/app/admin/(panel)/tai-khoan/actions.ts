@@ -8,6 +8,7 @@ import {
   accountRoleSchema,
   createAccountSchema,
   mapAccountDbError,
+  planActiveChange,
   resetPasswordSchema,
   type AccountRole,
   type CreateAccountInput,
@@ -105,13 +106,24 @@ export async function setAccountActive(id: string, active: boolean): Promise<Act
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
 
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase
+  const { data: current, error: readError } = await supabase
     .from('profiles')
-    .update({ active: parsed.data.active })
+    .select('active')
     .eq('id', parsed.data.id)
-    .select('id');
-  if (error) return { ok: false, error: mapAccountDbError(error) };
-  if (!data || data.length === 0) return { ok: false, error: NOT_FOUND };
+    .maybeSingle();
+  if (readError) return { ok: false, error: mapAccountDbError(readError) };
+  if (!current) return { ok: false, error: NOT_FOUND };
+
+  const plan = planActiveChange(Boolean(current.active), parsed.data.active);
+  if (plan.writeProfile) {
+    const { data, error } = await supabase
+      .from('profiles')
+      .update({ active: parsed.data.active })
+      .eq('id', parsed.data.id)
+      .select('id');
+    if (error) return { ok: false, error: mapAccountDbError(error) };
+    if (!data || data.length === 0) return { ok: false, error: NOT_FOUND };
+  }
 
   const service = createServiceSupabase();
   const { error: banError } = await service.auth.admin.updateUserById(parsed.data.id, {
@@ -119,12 +131,14 @@ export async function setAccountActive(id: string, active: boolean): Promise<Act
   });
   if (banError) {
     console.error('updateUserById (ban) failed', banError);
-    // Hoàn lại bằng service_role: nếu vừa tự khóa mình thì phiên admin đã mất quyền ghi.
-    const { error: revertError } = await service
-      .from('profiles')
-      .update({ active: !parsed.data.active })
-      .eq('id', parsed.data.id);
-    if (revertError) console.error('revert profiles.active failed', revertError);
+    if (plan.revertTo !== null) {
+      // Hoàn lại bằng service_role: nếu vừa tự khóa mình thì phiên admin đã mất quyền ghi.
+      const { error: revertError } = await service
+        .from('profiles')
+        .update({ active: plan.revertTo })
+        .eq('id', parsed.data.id);
+      if (revertError) console.error('revert profiles.active failed', revertError);
+    }
     revalidateAccounts();
     return { ok: false, error: GENERIC_DB_ERROR };
   }

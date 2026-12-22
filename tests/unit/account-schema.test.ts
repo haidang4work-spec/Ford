@@ -4,6 +4,7 @@ import {
   accountRoleSchema,
   createAccountSchema,
   mapAccountDbError,
+  planActiveChange,
   resetPasswordSchema,
 } from '@/lib/account-schema';
 
@@ -76,4 +77,15 @@ describe('mapAccountDbError', () => {
   it('lỗi khác thành câu chung', () =>
     expect(mapAccountDbError({ code: '23505', message: 'duplicate key ...' })).toBe('Không lưu được. Thử lại sau.'));
   it('không có mã', () => expect(mapAccountDbError({ message: 'boom' })).toBe('Không lưu được. Thử lại sau.'));
+});
+
+describe('planActiveChange', () => {
+  it('khóa tài khoản đang hoạt động: ghi, hoàn về true', () =>
+    expect(planActiveChange(true, false)).toEqual({ writeProfile: true, revertTo: true }));
+  it('mở khóa tài khoản đã khóa: ghi, hoàn về false', () =>
+    expect(planActiveChange(false, true)).toEqual({ writeProfile: true, revertTo: false }));
+  it('khóa tài khoản đã khóa: không ghi, không hoàn tác', () =>
+    expect(planActiveChange(false, false)).toEqual({ writeProfile: false, revertTo: null }));
+  it('mở khóa tài khoản đang mở: không ghi, không hoàn tác', () =>
+    expect(planActiveChange(true, true)).toEqual({ writeProfile: false, revertTo: null }));
 });

@@ -50,3 +50,15 @@ export function mapAccountDbError(err: { code?: string; message: string }): stri
   if (err.code === 'P0001' || err.code === '42501') return err.message;
   return GENERIC_DB_ERROR;
 }
+
+/**
+ * Quyết định khi đổi trạng thái khóa. Đã đúng giá trị thì không ghi profiles (chỉ đồng bộ lại auth)
+ * và không bao giờ hoàn tác; ngược lại nếu cấm auth lỗi thì hoàn về giá trị cũ đã đọc.
+ */
+export function planActiveChange(
+  current: boolean,
+  requested: boolean,
+): { writeProfile: boolean; revertTo: boolean | null } {
+  if (current === requested) return { writeProfile: false, revertTo: null };
+  return { writeProfile: true, revertTo: current };
+}
