@@ -65,7 +65,7 @@ export default async function ModelPage({ params }: Props) {
 
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="lg:col-span-3">
-          <Gallery model={model} />
+          <Gallery name={model.name} heroImageUrl={model.heroImageUrl} images={model.images} colors={model.colors} />
         </div>
         <div className="space-y-4 lg:col-span-2">
           <div>

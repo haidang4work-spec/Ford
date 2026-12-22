@@ -38,3 +38,17 @@ export function filterModels(models: PublicModelCard[], f: BodyFilter): PublicMo
       return models;
   }
 }
+
+export interface PromotedModel {
+  id: string;
+  slug: string;
+  name: string;
+  promotions: string[];
+}
+
+/** Khối "Khuyến mãi nổi bật" của trang chủ: các dòng xe đang có khuyến mãi công khai, giữ thứ tự. */
+export function collectPromotions(models: PublicModelCard[]): PromotedModel[] {
+  return models
+    .map((m) => ({ id: m.id, slug: m.slug, name: m.name, promotions: m.promotions.map((p) => p.trim()).filter(Boolean) }))
+    .filter((m) => m.promotions.length > 0);
+}

@@ -1,5 +1,12 @@
 import type { Metadata } from 'next';
-import { filterModels, getPublicSettingsSafe, getPublishedModels, parseBodyFilter } from '@/lib/data/public';
+import {
+  collectPromotions,
+  filterModels,
+  getPublicSettingsSafe,
+  getPublishedModels,
+  parseBodyFilter,
+} from '@/lib/data/public';
+import { FeaturedPromotions } from './_components/FeaturedPromotions';
 import { ModelCard } from './_components/ModelCard';
 import { ModelFilterChips } from './_components/ModelFilterChips';
 import { ModelImage } from './_components/ModelImage';
@@ -19,6 +26,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const filter = parseBodyFilter(loai);
   const [settings, models] = await Promise.all([getPublicSettingsSafe(), getPublishedModels()]);
   const shown = filterModels(models, filter);
+  const promoted = collectPromotions(models);
 
   return (
     <main>
@@ -55,6 +63,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </ul>
         )}
       </div>
+
+      <FeaturedPromotions models={promoted} />
     </main>
   );
 }

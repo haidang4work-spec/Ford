@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition, type FormEvent } from 'react';
+import { useId, useState, useTransition, type FormEvent } from 'react';
 import { submitLead } from '@/app/actions/lead';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -17,6 +17,9 @@ interface Props {
 }
 
 export function LeadForm({ options, zalo, defaultModelId = null, defaultNeed = 'quote' }: Props) {
+  // Trang xe có hai form (trong trang và trong hộp thoại nút nổi): id riêng cho mỗi form.
+  const uid = useId();
+  const fieldId = (name: string) => `${uid}-${name}`;
   const [modelId, setModelId] = useState(defaultModelId ?? '');
   const [variantId, setVariantId] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -62,9 +65,9 @@ export function LeadForm({ options, zalo, defaultModelId = null, defaultNeed = '
 
   return (
     <form onSubmit={onSubmit} className="space-y-3" noValidate>
-      <Input label="Họ tên" name="fullName" autoComplete="name" required maxLength={100} />
-      <Input label="Số điện thoại" name="phone" type="tel" inputMode="tel" autoComplete="tel" required />
-      <Select label="Anh/chị cần" name="need" defaultValue={defaultNeed}>
+      <Input id={fieldId('fullName')} label="Họ tên" name="fullName" autoComplete="name" required maxLength={100} />
+      <Input id={fieldId('phone')} label="Số điện thoại" name="phone" type="tel" inputMode="tel" autoComplete="tel" required />
+      <Select id={fieldId('need')} label="Anh/chị cần" name="need" defaultValue={defaultNeed}>
         {LEAD_NEEDS.map((n) => (
           <option key={n} value={n}>
             {LEAD_NEED_LABELS[n]}
@@ -72,6 +75,7 @@ export function LeadForm({ options, zalo, defaultModelId = null, defaultNeed = '
         ))}
       </Select>
       <Select
+        id={fieldId('modelId')}
         label="Dòng xe quan tâm"
         name="modelId"
         value={modelId}
@@ -88,7 +92,7 @@ export function LeadForm({ options, zalo, defaultModelId = null, defaultNeed = '
         ))}
       </Select>
       {variants.length > 0 ? (
-        <Select label="Phiên bản" name="variantId" value={variantId} onChange={(e) => setVariantId(e.target.value)}>
+        <Select id={fieldId('variantId')} label="Phiên bản" name="variantId" value={variantId} onChange={(e) => setVariantId(e.target.value)}>
           <option value="">Chưa chọn</option>
           {variants.map((v) => (
             <option key={v.id} value={v.id}>
@@ -98,7 +102,7 @@ export function LeadForm({ options, zalo, defaultModelId = null, defaultNeed = '
         </Select>
       ) : null}
       {options.regions.length > 0 ? (
-        <Select label="Khu vực đăng ký xe" name="regionId" defaultValue="">
+        <Select id={fieldId('regionId')} label="Khu vực đăng ký xe" name="regionId" defaultValue="">
           <option value="">Chưa chọn</option>
           {options.regions.map((r) => (
             <option key={r.id} value={r.id}>
@@ -108,11 +112,11 @@ export function LeadForm({ options, zalo, defaultModelId = null, defaultNeed = '
         </Select>
       ) : null}
       <div className="flex flex-col gap-1">
-        <label htmlFor="lead-note" className="text-sm font-medium text-gray-800">
+        <label htmlFor={fieldId('note')} className="text-sm font-medium text-gray-800">
           Ghi chú (không bắt buộc)
         </label>
         <textarea
-          id="lead-note"
+          id={fieldId('note')}
           name="note"
           rows={3}
           maxLength={1000}

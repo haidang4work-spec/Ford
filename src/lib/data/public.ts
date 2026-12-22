@@ -2,8 +2,8 @@ import { unstable_cache } from 'next/cache';
 import { createPublicSupabase } from '@/lib/supabase/public';
 import type { PublicModelCard } from './public-filter';
 
-export { filterModels, parseBodyFilter, BODY_FILTERS } from './public-filter';
-export type { BodyFilter, PublicModelCard } from './public-filter';
+export { collectPromotions, filterModels, parseBodyFilter, BODY_FILTERS } from './public-filter';
+export type { BodyFilter, PromotedModel, PublicModelCard } from './public-filter';
 
 export interface PublicModelDetail extends PublicModelCard {
   description: string | null;
