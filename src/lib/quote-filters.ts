@@ -19,6 +19,16 @@ export interface QuoteListRow {
 }
 
 export const PAGE_SIZE = 20;
+/** Số trang (tối thiểu 1, kể cả khi không có báo giá). */
+export function lastPage(total: number, perPage: number = PAGE_SIZE): number {
+  return Math.max(1, Math.ceil(total / perPage));
+}
+
+/** Trang thực sự phục vụ: kẹp vào [1, trang cuối]. */
+export function clampPage(page: number, total: number, perPage: number = PAGE_SIZE): number {
+  return Math.min(Math.max(1, page), lastPage(total, perPage));
+}
+
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000; // Việt Nam không có giờ mùa hè
 const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 

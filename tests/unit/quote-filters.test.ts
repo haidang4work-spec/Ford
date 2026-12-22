@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { monthRange, parseQuoteFilters, sanitizeSearch, searchOrClause, toQuoteListRow } from '@/lib/quote-filters';
+import { clampPage, lastPage, monthRange, parseQuoteFilters, sanitizeSearch, searchOrClause, toQuoteListRow } from '@/lib/quote-filters';
 
 const ID = '123e4567-e89b-42d3-a456-426614174000';
 
@@ -74,5 +74,20 @@ describe('toQuoteListRow', () => {
   it('thiếu hồ sơ → "—", khách rỗng → null, embed dạng mảng', () => {
     expect(toQuoteListRow({ ...base, profiles: null, customer_name: ' ' })).toMatchObject({ createdByName: '—', customerName: null });
     expect(toQuoteListRow({ ...base, profiles: [{ full_name: 'Hà' }] }).createdByName).toBe('Hà');
+  });
+});
+
+describe('lastPage / clampPage', () => {
+  it('lastPage', () => {
+    expect(lastPage(0)).toBe(1);
+    expect(lastPage(20)).toBe(1);
+    expect(lastPage(21)).toBe(2);
+    expect(lastPage(45, 20)).toBe(3);
+  });
+  it('clampPage kẹp vào [1, trang cuối]', () => {
+    expect(clampPage(99, 45)).toBe(3);
+    expect(clampPage(2, 45)).toBe(2);
+    expect(clampPage(5, 0)).toBe(1);
+    expect(clampPage(0, 45)).toBe(1);
   });
 });

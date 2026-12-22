@@ -67,7 +67,7 @@ test('giảm giá 3ty: khóa nút Lưu và báo lỗi', async ({ page }) => {
 test('danh sách: tìm "Minh" ra báo giá vừa tạo', async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto('/admin/bao-gia');
-  await page.getByLabel('Tìm kiếm').fill('Minh');
+  await page.getByLabel('Tìm số báo giá, khách, SĐT, xe').fill('Minh');
   await page.getByRole('button', { name: 'Lọc' }).click();
   await expect(page).toHaveURL(/q=Minh/);
   const number = `BG-${vnYear(new Date().toISOString())}-0001`;

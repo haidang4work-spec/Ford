@@ -6,7 +6,7 @@ import { requireStaff } from '@/lib/auth';
 import { listQuotes, listStaffOptions } from '@/lib/data/quotes';
 import { formatDateVi } from '@/lib/dates';
 import { formatVnd } from '@/lib/money';
-import { PAGE_SIZE, parseQuoteFilters, type QuoteFilters } from '@/lib/quote-filters';
+import { lastPage, PAGE_SIZE, parseQuoteFilters, type QuoteFilters } from '@/lib/quote-filters';
 import { QuoteCard } from './_components/QuoteCard';
 
 export const metadata = { title: 'Báo giá' };
@@ -29,8 +29,8 @@ export default async function QuotesPage({
 }) {
   await requireStaff();
   const filters = parseQuoteFilters(await searchParams);
-  const [{ rows, total }, staff] = await Promise.all([listQuotes(filters), listStaffOptions()]);
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const [{ rows, total, page }, staff] = await Promise.all([listQuotes(filters), listStaffOptions()]);
+  const pages = lastPage(total);
   const filtered = Boolean(filters.q.trim() || filters.createdBy || filters.month);
 
   return (
@@ -41,7 +41,7 @@ export default async function QuotesPage({
       </div>
 
       <form method="get" action="/admin/bao-gia" className="grid gap-3 md:grid-cols-[2fr_1fr_1fr_auto] md:items-end">
-        <Input label="Tìm kiếm" name="q" type="search" defaultValue={filters.q} placeholder="Tìm số báo giá, khách, SĐT, xe" />
+        <Input label="Tìm số báo giá, khách, SĐT, xe" name="q" type="search" defaultValue={filters.q} />
         <Select label="Người tạo" name="nguoi-tao" defaultValue={filters.createdBy ?? ''}>
           <option value="">Tất cả</option>
           {staff.map((s) => (
@@ -104,18 +104,18 @@ export default async function QuotesPage({
 
       {total > PAGE_SIZE && (
         <nav className="flex items-center justify-between gap-2" aria-label="Phân trang">
-          {filters.page > 1 ? (
-            <Link href={pageHref(filters, filters.page - 1)} className={buttonClass('secondary')}>
+          {page > 1 ? (
+            <Link href={pageHref(filters, page - 1)} className={buttonClass('secondary')}>
               Trang trước
             </Link>
           ) : (
             <span />
           )}
           <span className="text-sm text-gray-700">
-            Trang {Math.min(filters.page, pages)}/{pages}
+            Trang {page}/{pages}
           </span>
-          {filters.page < pages ? (
-            <Link href={pageHref(filters, filters.page + 1)} className={buttonClass('secondary')}>
+          {page < pages ? (
+            <Link href={pageHref(filters, page + 1)} className={buttonClass('secondary')}>
               Trang sau
             </Link>
           ) : (
