@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { ADMIN } from './admin';
 
 // Chạy với một dự án Supabase thật, chưa có profile nào (Task 20).
 test.skip(!process.env.E2E_FULL, 'Cần E2E_FULL=1 và một dự án Supabase trống');
 test.describe.configure({ mode: 'serial' });
-
-const ADMIN = { name: 'Quản Trị Thử', email: 'admin@example.com', password: 'matkhau-manh-1' };
 
 test('chưa có profile: /admin chuyển tới thiết lập, tạo quản trị, vào tổng quan', async ({ page }) => {
   await page.goto('/admin');

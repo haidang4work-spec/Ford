@@ -1,0 +1,76 @@
+import { z } from 'zod';
+import type { ActionResult } from '@/lib/action-result';
+import { validateQuoteInput } from '@/lib/quote/calc';
+import { quoteSnapshotSchema } from '@/lib/quote/schema';
+import { recomputeSnapshot, type QuoteSnapshot } from '@/lib/quote/snapshot';
+
+export const INVALID_QUOTE = 'Dữ liệu báo giá không hợp lệ';
+export const QUOTE_NOT_FOUND = 'Không tìm thấy báo giá hoặc bạn không có quyền sửa';
+const GENERIC_SAVE_ERROR = 'Không lưu được báo giá. Vui lòng thử lại.';
+
+const savePayloadSchema = z.object({
+  id: z.guid().nullable(),
+  leadId: z.guid().nullable(),
+  regionId: z.string(),
+  snapshot: quoteSnapshotSchema,
+});
+
+export interface CheckedQuoteSave {
+  id: string | null;
+  leadId: string | null;
+  snapshot: QuoteSnapshot;
+}
+
+/**
+ * Kiểm tra dữ liệu lưu báo giá từ client: đúng dạng, nơi đăng ký khớp bản chụp, rồi tính lại
+ * từng dòng phí và tổng (không tin số client gửi) và kiểm tra số tiền.
+ */
+export function checkQuoteSave(p: unknown): ActionResult<CheckedQuoteSave> {
+  const parsed = savePayloadSchema.safeParse(p);
+  if (!parsed.success) return { ok: false, error: INVALID_QUOTE };
+  const { id, leadId, regionId } = parsed.data;
+  if (regionId !== parsed.data.snapshot.region.id) return { ok: false, error: INVALID_QUOTE };
+
+  const snapshot = recomputeSnapshot(parsed.data.snapshot);
+  const errors = validateQuoteInput(snapshot.input);
+  if (errors.length > 0) return { ok: false, error: errors[0] };
+  return { ok: true, data: { id, leadId, snapshot } };
+}
+
+export interface QuoteRow {
+  lead_id: string | null;
+  customer_name: string | null;
+  customer_phone: string | null;
+  model_name: string;
+  variant_name: string;
+  total_on_road: number;
+  deposit: number;
+  remaining: number;
+  snapshot: QuoteSnapshot;
+}
+
+/** Các cột của `quotes` được ghi. Số, năm, người tạo, ngày tạo do CSDL gán/giữ. */
+export function toQuoteRow(snapshot: QuoteSnapshot, leadId: string | null): QuoteRow {
+  return {
+    lead_id: leadId,
+    customer_name: snapshot.customer.name?.trim() || null,
+    customer_phone: snapshot.customer.phone?.trim() || null,
+    model_name: snapshot.car.modelName,
+    variant_name: snapshot.car.variantName,
+    total_on_road: snapshot.totals.onRoad,
+    deposit: snapshot.totals.deposit,
+    remaining: snapshot.totals.remaining,
+    snapshot,
+  };
+}
+
+export function quoteSaveErrorMessage(error: { code?: string; message?: string }): string {
+  switch (error.code) {
+    case '23514':
+      return 'Dữ liệu không hợp lệ';
+    case '23503':
+      return 'Khách hàng đã chọn không còn trong danh sách. Vui lòng chọn lại khách.';
+    default:
+      return GENERIC_SAVE_ERROR;
+  }
+}
