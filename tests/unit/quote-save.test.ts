@@ -1,13 +1,16 @@
 import { describe, expect, test } from 'vitest';
+import { formatDateVi } from '@/lib/dates';
 import {
-  checkQuoteSave,
+  finishQuoteSnapshot,
   INVALID_QUOTE,
+  parseQuoteSave,
   QUOTE_NOT_FOUND,
   quoteSaveErrorMessage,
+  restampNew,
   toQuoteRow,
 } from '@/lib/quote-save';
 import { SAMPLE_SNAPSHOT } from '@/lib/quote/fixtures';
-import type { QuoteSnapshot } from '@/lib/quote/snapshot';
+import { quoteValidUntil, type QuoteSnapshot } from '@/lib/quote/snapshot';
 
 const ID = '00000000-0000-4000-8000-000000000201';
 const LEAD = '00000000-0000-4000-8000-000000000202';
@@ -19,23 +22,16 @@ function withInput(patch: Partial<QuoteSnapshot['input']>): QuoteSnapshot {
 }
 
 describe('quote-save', () => {
-  test('checkQuoteSave: hợp lệ thì trả bản chụp đã tính lại tổng', () => {
-    const tampered = structuredClone(SAMPLE_SNAPSHOT);
-    tampered.totals.onRoad = 1;
-    tampered.lines[1].amount = 1;
-    const res = checkQuoteSave({ id: null, leadId: LEAD, regionId, snapshot: tampered });
-    expect(res.ok).toBe(true);
-    if (!res.ok) return;
-    expect(res.data.id).toBeNull();
-    expect(res.data.leadId).toBe(LEAD);
-    expect(res.data.snapshot.totals.onRoad).toBe(1_721_180_700);
-    expect(res.data.snapshot.lines[1].amount).toBe(14_000_000);
-
-    const edit = checkQuoteSave({ id: ID, leadId: null, regionId, snapshot: SAMPLE_SNAPSHOT });
+  test('parseQuoteSave: đúng dạng thì trả id, khách và bản chụp', () => {
+    expect(parseQuoteSave({ id: null, leadId: LEAD, regionId, snapshot: SAMPLE_SNAPSHOT })).toEqual({
+      ok: true,
+      data: { id: null, leadId: LEAD, snapshot: SAMPLE_SNAPSHOT },
+    });
+    const edit = parseQuoteSave({ id: ID, leadId: null, regionId, snapshot: SAMPLE_SNAPSHOT });
     expect(edit).toMatchObject({ ok: true, data: { id: ID, leadId: null } });
   });
 
-  test('checkQuoteSave: id, khách, nơi đăng ký hoặc bản chụp sai dạng → "Dữ liệu báo giá không hợp lệ"', () => {
+  test('parseQuoteSave: id, khách, nơi đăng ký hoặc bản chụp sai dạng → "Dữ liệu báo giá không hợp lệ"', () => {
     const invalid = { ok: false, error: INVALID_QUOTE };
     expect(INVALID_QUOTE).toBe('Dữ liệu báo giá không hợp lệ');
     for (const p of [
@@ -49,21 +45,61 @@ describe('quote-save', () => {
       { id: null, leadId: null, regionId, snapshot: withInput({ deposit: 1.5 }) },
       { id: null, leadId: null, regionId, snapshot: withInput({ overrides: { plate: -5 } }) },
     ]) {
-      expect(checkQuoteSave(p)).toEqual(invalid);
+      expect(parseQuoteSave(p)).toEqual(invalid);
     }
   });
 
-  test('checkQuoteSave: số tiền vô lý → lỗi đầu tiên của validateQuoteInput', () => {
-    expect(
-      checkQuoteSave({ id: null, leadId: null, regionId, snapshot: withInput({ discount: 3_000_000_000 }) }),
-    ).toEqual({ ok: false, error: 'Giảm giá không được lớn hơn giá xe' });
-    expect(
-      checkQuoteSave({ id: null, leadId: null, regionId, snapshot: withInput({ deposit: 2_000_000_000 }) }),
-    ).toEqual({ ok: false, error: 'Tiền cọc không được lớn hơn giá lăn bánh' });
-    expect(checkQuoteSave({ id: null, leadId: null, regionId, snapshot: withInput({ listPrice: 0, discount: 0 }) })).toEqual({
+  test('finishQuoteSnapshot: tính lại tổng do client gửi, không tin số của client', () => {
+    const tampered = structuredClone(SAMPLE_SNAPSHOT);
+    tampered.totals.onRoad = 1;
+    tampered.lines[1].amount = 1;
+    const res = finishQuoteSnapshot(tampered);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.data.totals.onRoad).toBe(1_721_180_700);
+    expect(res.data.lines[1].amount).toBe(14_000_000);
+    expect(tampered.totals.onRoad).toBe(1);
+  });
+
+  test('finishQuoteSnapshot: số tiền vô lý → lỗi đầu tiên của validateQuoteInput', () => {
+    expect(finishQuoteSnapshot(withInput({ discount: 3_000_000_000 }))).toEqual({
+      ok: false,
+      error: 'Giảm giá không được lớn hơn giá xe',
+    });
+    expect(finishQuoteSnapshot(withInput({ deposit: 2_000_000_000 }))).toEqual({
+      ok: false,
+      error: 'Tiền cọc không được lớn hơn giá lăn bánh',
+    });
+    expect(finishQuoteSnapshot(withInput({ listPrice: 0, discount: 0 }))).toEqual({
       ok: false,
       error: 'Giá xe phải lớn hơn 0',
     });
+  });
+
+  test('restampNew: ngày lập và hạn hiệu lực theo giờ máy chủ, không theo đồng hồ điện thoại', () => {
+    // Điện thoại chạy nhanh: đã sang 01/01/2027 (giờ VN), máy chủ còn 31/12/2026 23:59 (giờ VN).
+    const client: QuoteSnapshot = {
+      ...structuredClone(SAMPLE_SNAPSHOT),
+      number: null,
+      createdAt: '2026-12-31T17:10:00.000Z',
+      validUntil: '2027-01-07T17:10:00.000Z',
+    };
+    const before = structuredClone(client);
+    expect(formatDateVi(client.createdAt)).toBe('01/01/2027');
+
+    const now = new Date('2026-12-31T16:59:00Z');
+    const stamped = restampNew(client, now, 7);
+    expect(stamped.createdAt).toBe('2026-12-31T16:59:00.000Z');
+    expect(formatDateVi(stamped.createdAt)).toBe('31/12/2026');
+    expect(stamped.validUntil).toBe(quoteValidUntil('2026-12-31T16:59:00.000Z', 7));
+    expect(stamped.validUntil).toBe('2027-01-07T16:59:00.000Z');
+    expect(formatDateVi(stamped.validUntil)).toBe('07/01/2027');
+    // Hiệu lực theo số ngày của Cài đặt, không theo khoảng client gửi.
+    expect(restampNew(client, now, 3).validUntil).toBe('2027-01-03T16:59:00.000Z');
+    // Chỉ đổi hai trường ngày; không sửa object đầu vào.
+    expect({ ...stamped, createdAt: client.createdAt, validUntil: client.validUntil }).toEqual(client);
+    expect(stamped).not.toBe(client);
+    expect(client).toEqual(before);
   });
 
   test('toQuoteRow: chỉ các cột được ghi, không có số/năm/người tạo/ngày tạo', () => {

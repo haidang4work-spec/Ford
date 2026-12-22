@@ -67,6 +67,11 @@ export interface BuildSnapshotArgs extends Pick<
   createdAt?: string;
 }
 
+/** Hạn hiệu lực của báo giá: ngày lập + số ngày hiệu lực. */
+export function quoteValidUntil(createdAt: string, validityDays: number): string {
+  return addDaysIso(createdAt, validityDays);
+}
+
 export function buildSnapshot(a: BuildSnapshotArgs): QuoteSnapshot {
   const createdAt = a.createdAt ?? a.now.toISOString();
   const name = a.customer.name?.trim();
@@ -75,7 +80,7 @@ export function buildSnapshot(a: BuildSnapshotArgs): QuoteSnapshot {
     version: 1,
     number: a.number ?? null,
     createdAt,
-    validUntil: addDaysIso(createdAt, a.validityDays),
+    validUntil: quoteValidUntil(createdAt, a.validityDays),
     title: a.title,
     greeting: name ? toUpperVi(name) : a.defaultGreeting,
     customer: a.customer,

@@ -2,11 +2,11 @@ import { z } from 'zod';
 import type { ActionResult } from '@/lib/action-result';
 import { validateQuoteInput } from '@/lib/quote/calc';
 import { quoteSnapshotSchema } from '@/lib/quote/schema';
-import { recomputeSnapshot, type QuoteSnapshot } from '@/lib/quote/snapshot';
+import { quoteValidUntil, recomputeSnapshot, type QuoteSnapshot } from '@/lib/quote/snapshot';
 
 export const INVALID_QUOTE = 'Dữ liệu báo giá không hợp lệ';
 export const QUOTE_NOT_FOUND = 'Không tìm thấy báo giá hoặc bạn không có quyền sửa';
-const GENERIC_SAVE_ERROR = 'Không lưu được báo giá. Vui lòng thử lại.';
+export const GENERIC_SAVE_ERROR = 'Không lưu được báo giá. Vui lòng thử lại.';
 
 const savePayloadSchema = z.object({
   id: z.guid().nullable(),
@@ -15,26 +15,36 @@ const savePayloadSchema = z.object({
   snapshot: quoteSnapshotSchema,
 });
 
-export interface CheckedQuoteSave {
+export interface ParsedQuoteSave {
   id: string | null;
   leadId: string | null;
   snapshot: QuoteSnapshot;
 }
 
-/**
- * Kiểm tra dữ liệu lưu báo giá từ client: đúng dạng, nơi đăng ký khớp bản chụp, rồi tính lại
- * từng dòng phí và tổng (không tin số client gửi) và kiểm tra số tiền.
- */
-export function checkQuoteSave(p: unknown): ActionResult<CheckedQuoteSave> {
+/** Bước 1: dữ liệu lưu báo giá từ client đúng dạng, và nơi đăng ký khớp bản chụp. */
+export function parseQuoteSave(p: unknown): ActionResult<ParsedQuoteSave> {
   const parsed = savePayloadSchema.safeParse(p);
   if (!parsed.success) return { ok: false, error: INVALID_QUOTE };
-  const { id, leadId, regionId } = parsed.data;
-  if (regionId !== parsed.data.snapshot.region.id) return { ok: false, error: INVALID_QUOTE };
+  const { id, leadId, regionId, snapshot } = parsed.data;
+  if (regionId !== snapshot.region.id) return { ok: false, error: INVALID_QUOTE };
+  return { ok: true, data: { id, leadId, snapshot } };
+}
 
-  const snapshot = recomputeSnapshot(parsed.data.snapshot);
+/**
+ * Báo giá mới: ngày lập theo giờ máy chủ (không theo đồng hồ điện thoại), hạn hiệu lực tính lại
+ * theo cùng quy tắc của buildSnapshot. Trả object mới, không sửa đầu vào.
+ */
+export function restampNew(snapshot: QuoteSnapshot, now: Date, validityDays: number): QuoteSnapshot {
+  const createdAt = now.toISOString();
+  return { ...snapshot, createdAt, validUntil: quoteValidUntil(createdAt, validityDays) };
+}
+
+/** Bước cuối: tính lại từng dòng phí và tổng (không tin số client gửi), rồi kiểm tra số tiền. */
+export function finishQuoteSnapshot(s: QuoteSnapshot): ActionResult<QuoteSnapshot> {
+  const snapshot = recomputeSnapshot(s);
   const errors = validateQuoteInput(snapshot.input);
   if (errors.length > 0) return { ok: false, error: errors[0] };
-  return { ok: true, data: { id, leadId, snapshot } };
+  return { ok: true, data: snapshot };
 }
 
 export interface QuoteRow {
