@@ -63,3 +63,25 @@ test('giảm giá 3ty: khóa nút Lưu và báo lỗi', async ({ page }) => {
   await expect(page.getByText('Giảm giá không được lớn hơn giá xe')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Lưu & xem trước' })).toBeDisabled();
 });
+
+test('danh sách: tìm "Minh" ra báo giá vừa tạo', async ({ page }) => {
+  await loginAsAdmin(page);
+  await page.goto('/admin/bao-gia');
+  await page.getByLabel('Tìm kiếm').fill('Minh');
+  await page.getByRole('button', { name: 'Lọc' }).click();
+  await expect(page).toHaveURL(/q=Minh/);
+  const number = `BG-${vnYear(new Date().toISOString())}-0001`;
+  await expect(page.getByText(number).first()).toBeVisible();
+  await expect(page.getByText('Anh Minh').first()).toBeVisible();
+});
+
+test('Nhân bản: mở trang tạo với xe đã điền sẵn', async ({ page }) => {
+  await loginAsAdmin(page);
+  await page.goto('/admin/bao-gia');
+  await page.getByText('Anh Minh').first().click();
+  await expect(page).toHaveURL(/\/admin\/bao-gia\/[0-9a-f-]{36}$/);
+  await page.getByRole('link', { name: 'Nhân bản' }).click();
+  await expect(page).toHaveURL(/\/admin\/bao-gia\/moi\?from=/);
+  await expect(page.getByLabel('Xe', { exact: true })).toHaveValue(/.+/);
+  await expect(page.getByLabel('Xe', { exact: true }).locator('option:checked')).toHaveText('Mustang Mach-E');
+});

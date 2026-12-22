@@ -1,6 +1,8 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { RedirectType, redirect } from 'next/navigation';
+import { z } from 'zod';
 import type { ActionResult } from '@/lib/action-result';
 import { requireStaff } from '@/lib/auth';
 import type { QuoteSnapshot } from '@/lib/quote/snapshot';
@@ -72,4 +74,28 @@ export async function saveQuote(p: {
   revalidatePath('/admin/bao-gia');
   revalidatePath('/admin');
   return { ok: true, data: saved };
+}
+
+const DELETE_FAILED = 'Không xóa được báo giá này (không có quyền hoặc đã bị xóa)';
+
+/**
+ * Xóa báo giá (người tạo hoặc quản trị; RLS quyết định). Số báo giá không bao giờ được dùng lại.
+ * Thành công thì chuyển về danh sách ngay trên máy chủ, như deleteModel: để client tự chuyển thì
+ * phản hồi của action sẽ vẽ lại trang báo giá vừa xóa (→ 404) trước khi kịp chuyển.
+ */
+export async function deleteQuote(id: string): Promise<ActionResult> {
+  await requireStaff();
+  if (!z.guid().safeParse(id).success) return { ok: false, error: DELETE_FAILED };
+
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.from('quotes').delete().eq('id', id).select('id');
+  if (error) {
+    console.error('Không xóa được báo giá', error);
+    return { ok: false, error: 'Không xóa được báo giá. Vui lòng thử lại.' };
+  }
+  if (!data || data.length === 0) return { ok: false, error: DELETE_FAILED };
+
+  revalidatePath('/admin/bao-gia');
+  revalidatePath('/admin');
+  redirect('/admin/bao-gia', RedirectType.replace);
 }
